@@ -28,7 +28,6 @@
 
   <ItemGroup>
     <Resource Include="Assets\earshot.ico" />
-    <Resource Include="Assets\Fonts\*.ttf" />
   </ItemGroup>
 
 </Project>

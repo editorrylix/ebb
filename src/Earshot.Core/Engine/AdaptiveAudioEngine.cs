@@ -1,4 +1,4 @@
-﻿using System.Diagnostics;
+using System.Diagnostics;
 using Earshot.Core.Analysis;
 using Earshot.Core.Capture;
 using Earshot.Core.Ducking;
@@ -27,6 +27,25 @@ public sealed record EngineStatus(
 
 /// <summary>One sample of the live timeline: game level, music level and duck depth.</summary>
 public readonly record struct TimelinePoint(double Time, float GameLevelDb, float MusicLevelDb, float DuckDb);
+
+/// <summary>What happened while Earshot listened to one game.</summary>
+public sealed record SessionStats(
+    string GameName,
+    string PresetName,
+    DateTime StartedAt,
+    TimeSpan Duration,
+    int Cues,
+    int CuesActedOn,
+    double SecondsLowered,
+    double DeepestDb,
+    int Footsteps,
+    int Voices,
+    int Utility,
+    int Impacts)
+{
+    /// <summary>Share of the session the music spent lowered, 0..1.</summary>
+    public double LoweredFraction => Duration.TotalSeconds > 1 ? Math.Clamp(SecondsLowered / Duration.TotalSeconds, 0, 1) : 0;
+}
 
 /// <summary>A cue as the engine judged it.</summary>
 public readonly record struct CueEvent(double Time, CueCategory Category, float Confidence, float Importance);
@@ -66,6 +85,13 @@ public sealed class AdaptiveAudioEngine : IDisposable
     private double _retryAfter;
     private volatile float _gameLevelDb = -120;
     private volatile bool _enabled = true;
+    private volatile bool _clutch;
+    private double _clutchDb;
+    private double _clutchDepthDb = 30;
+    private volatile HashSet<string> _runningGameIds = new();
+    private readonly object _statsLock = new();
+    private SessionTracker? _session;
+    private SessionStats? _lastSession;
     private bool _started;
     private bool _disposed;
 
@@ -91,13 +117,43 @@ public sealed class AdaptiveAudioEngine : IDisposable
     /// <summary>Raised on the capture thread for every cue that was judged. Keep handlers fast.</summary>
     public event EventHandler<CueEvent>? CueJudged;
 
-    public double CurrentDuckDb => _envelope.CurrentDb;
+    public double CurrentDuckDb => Volatile.Read(ref _totalDuckDb);
+    private double _totalDuckDb;
     public double MusicLevelDb => _music.MusicLevelDb;
     public double GameLevelDb => _gameLevelDb;
     public IReadOnlyList<MusicSessionInfo> MusicSessions => _music.Sessions;
     public SoundPreset ActivePreset { get { lock (_stateLock) return _preset; } }
     public GameEntry? CurrentGame { get { lock (_stateLock) return _game?.Game; } }
     public bool IsRecording { get { lock (_recordLock) return _recorder is not null; } }
+
+    /// <summary>Clutch mode: the music is held right down until switched off.</summary>
+    public bool IsClutch => _clutch;
+
+    /// <summary>Ids of library games running right now (refreshed every couple of seconds).</summary>
+    public IReadOnlySet<string> RunningGameIds => _runningGameIds;
+
+    /// <summary>Raised on a timer thread when the set of running library games changes.</summary>
+    public event EventHandler? RunningGamesChanged;
+
+    /// <summary>The session in progress, if Earshot is listening to a game.</summary>
+    public SessionStats? CurrentSession
+    {
+        get { lock (_statsLock) return _session?.Snapshot(DateTime.Now); }
+    }
+
+    /// <summary>The most recent finished session.</summary>
+    public SessionStats? LastSession
+    {
+        get { lock (_statsLock) return _lastSession; }
+    }
+
+    public event EventHandler<SessionStats>? SessionEnded;
+
+    public void SetClutch(bool on)
+    {
+        _clutch = on;
+        _music.Wake();
+    }
 
     public void Start(AppSettings settings)
     {
@@ -123,6 +179,7 @@ public sealed class AdaptiveAudioEngine : IDisposable
         {
             _settings = copy;
             _enabled = copy.Enabled;
+            Volatile.Write(ref _clutchDepthDb, copy.ClutchDepthDb);
             _preset = copy.PresetFor(_game?.Game);
             ConfigurePreset();
         }
@@ -137,6 +194,20 @@ public sealed class AdaptiveAudioEngine : IDisposable
     public List<TimelinePoint> GetTimeline(double since)
     {
         lock (_ringLock) return ReadRing(_timeline, _timelineCount, p => p.Time > since);
+    }
+
+    /// <summary>Fills <paramref name="into"/> with timeline points newer than <paramref name="since"/>, reusing its storage.</summary>
+    public void CopyTimeline(double since, List<TimelinePoint> into)
+    {
+        into.Clear();
+        lock (_ringLock) ReadRing(_timeline, _timelineCount, p => p.Time > since, into);
+    }
+
+    /// <summary>Fills <paramref name="into"/> with cues newer than <paramref name="since"/>, reusing its storage.</summary>
+    public void CopyCues(double since, List<CueEvent> into)
+    {
+        into.Clear();
+        lock (_ringLock) ReadRing(_cues, _cueCount, c => c.Time > since, into);
     }
 
     /// <summary>Copies judged cues newer than <paramref name="since"/> (oldest first).</summary>
@@ -170,6 +241,7 @@ public sealed class AdaptiveAudioEngine : IDisposable
             _previewRestore = new Timer(_ => { lock (_stateLock) ConfigurePreset(); }, null, restoreMs, Timeout.Infinite);
         }
         _envelope.Request(target.Ducking.MaxDuckDb * settings.DuckStrength, 1.0, Now);
+        _music.Wake();
     }
 
     private Timer? _previewRestore;
@@ -206,6 +278,14 @@ public sealed class AdaptiveAudioEngine : IDisposable
             AppSettings settings;
             lock (_stateLock) settings = _settings;
 
+            var processes = ProcessScanner.Snapshot();
+            var running = GameDetector.RunningGameIds(settings.Games, processes);
+            if (!running.SetEquals(_runningGameIds))
+            {
+                _runningGameIds = running;
+                RunningGamesChanged?.Invoke(this, EventArgs.Empty);
+            }
+
             if (!settings.Enabled)
             {
                 StopCapture();
@@ -214,7 +294,7 @@ public sealed class AdaptiveAudioEngine : IDisposable
             }
 
             var current = _game;
-            var found = GameDetector.Find(settings.Games, current?.ProcessId ?? 0);
+            var found = GameDetector.Find(settings.Games, processes, current?.ProcessId ?? 0);
 
             if (found is null)
             {
@@ -274,6 +354,7 @@ public sealed class AdaptiveAudioEngine : IDisposable
             }
 
             string gameName = game.Game.Name;
+            lock (_statsLock) _session = new SessionTracker(gameName, ActivePreset.Name, DateTime.Now);
             SetStatus(new EngineStatus(EngineState.Listening, ActivePreset.Name, gameName, game.ProcessName));
         }
         catch (Exception ex)
@@ -305,6 +386,20 @@ public sealed class AdaptiveAudioEngine : IDisposable
 
         _envelope.Clear();
         _gameLevelDb = -120;
+
+        SessionStats? ended = null;
+        lock (_statsLock)
+        {
+            if (_session is not null)
+            {
+                ended = _session.Snapshot(DateTime.Now);
+                _session = null;
+                // Ignore blips (a launcher starting and stopping) so they don't replace a real session.
+                if (ended.Duration.TotalSeconds >= 20) _lastSession = ended;
+                else ended = null;
+            }
+        }
+        if (ended is not null) SessionEnded?.Invoke(this, ended);
     }
 
     private void OnCaptureFaulted(object? sender, Exception ex)
@@ -356,7 +451,10 @@ public sealed class AdaptiveAudioEngine : IDisposable
         {
             double maxDepth = profile.Ducking.MaxDuckDb * settings.DuckStrength;
             _envelope.Request(maxDepth * importance, ImportanceModel.HoldScale(cue.Category), now);
+            _music.Wake();
         }
+
+        lock (_statsLock) _session?.Count(cue.Category, _enabled && importance > 0.02);
 
         var judged = new CueEvent(now, cue.Category, cue.Confidence, (float)importance);
         lock (_ringLock) _cues[_cueCount++ % CueCapacity] = judged;
@@ -369,6 +467,16 @@ public sealed class AdaptiveAudioEngine : IDisposable
     {
         double now = Now;
         double duck = _envelope.Tick(now, dt);
+
+        // Clutch mode glides in quickly and out gently, layered under the cue envelope.
+        double clutchTarget = _clutch ? Volatile.Read(ref _clutchDepthDb) : 0;
+        double tau = clutchTarget > _clutchDb ? 0.06 : 0.35;
+        _clutchDb += (clutchTarget - _clutchDb) * (1 - Math.Exp(-Math.Min(dt, 0.1) / tau));
+        if (Math.Abs(_clutchDb - clutchTarget) < 0.05) _clutchDb = clutchTarget;
+        duck = Math.Max(duck, _clutchDb);
+        Volatile.Write(ref _totalDuckDb, duck);
+
+        lock (_statsLock) _session?.Tick(Math.Min(dt, 0.1), duck);
 
         if (now - Volatile.Read(ref _lastAudioTime) > 0.25) _gameLevelDb = -120; // game is silent
 
@@ -402,10 +510,10 @@ public sealed class AdaptiveAudioEngine : IDisposable
         if (changed) StatusChanged?.Invoke(this, status);
     }
 
-    private static List<T> ReadRing<T>(T[] ring, long count, Func<T, bool> include)
+    private static List<T> ReadRing<T>(T[] ring, long count, Func<T, bool> include, List<T>? result = null)
     {
         int available = (int)Math.Min(count, ring.Length);
-        var result = new List<T>();
+        result ??= new List<T>();
         for (long i = count - available; i < count; i++)
         {
             var item = ring[i % ring.Length];
@@ -424,5 +532,40 @@ public sealed class AdaptiveAudioEngine : IDisposable
         StopCapture();
         StopRecording();
         _music.Dispose(); // restores every music app to the user's volume
+    }
+
+    private sealed class SessionTracker
+    {
+        private readonly string _game;
+        private readonly string _preset;
+        private readonly DateTime _started;
+        private readonly int[] _counts = new int[4];
+        private int _actedOn;
+        private double _lowered;
+        private double _deepest;
+
+        public SessionTracker(string game, string preset, DateTime started)
+        {
+            _game = game;
+            _preset = preset;
+            _started = started;
+        }
+
+        public void Count(CueCategory category, bool actedOn)
+        {
+            _counts[(int)category]++;
+            if (actedOn) _actedOn++;
+        }
+
+        public void Tick(double dt, double duckDb)
+        {
+            if (duckDb > 1) _lowered += dt;
+            if (duckDb > _deepest) _deepest = duckDb;
+        }
+
+        public SessionStats Snapshot(DateTime now) => new(_game, _preset, _started, now - _started,
+            _counts.Sum(), _actedOn, _lowered, _deepest,
+            _counts[(int)CueCategory.Footstep], _counts[(int)CueCategory.Voice],
+            _counts[(int)CueCategory.Utility], _counts[(int)CueCategory.Impact]);
     }
 }

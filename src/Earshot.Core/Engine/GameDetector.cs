@@ -1,54 +1,39 @@
-using System.Diagnostics;
 using Earshot.Core.Settings;
 
 namespace Earshot.Core.Engine;
 
 public sealed record DetectedGame(int ProcessId, string ProcessName, GameEntry Game);
 
-/// <summary>Finds a running game by matching process names against the game library.</summary>
+/// <summary>Finds running games by matching process names against the game library.</summary>
 public static class GameDetector
 {
-    public static DetectedGame? Find(IReadOnlyList<GameEntry> games, int preferredProcessId = 0)
+    public static DetectedGame? Find(IReadOnlyList<GameEntry> games, int preferredProcessId = 0) =>
+        Find(games, ProcessScanner.Snapshot(), preferredProcessId);
+
+    /// <summary>Picks the game to listen to from a process snapshot, sticking with the current one if it still runs.</summary>
+    public static DetectedGame? Find(IReadOnlyList<GameEntry> games, IReadOnlyList<ProcessEntry> processes, int preferredProcessId = 0)
     {
-        var enabled = games.Where(g => g.Enabled && g.Executables.Count > 0).ToList();
-        if (enabled.Count == 0) return null;
-
         DetectedGame? found = null;
-        foreach (var process in Process.GetProcesses())
+        foreach (var process in processes)
         {
-            using (process)
+            foreach (var game in games)
             {
-                if (found is not null && found.ProcessId == preferredProcessId) continue;
-
-                string name;
-                try { name = process.ProcessName; }
-                catch (InvalidOperationException) { continue; }
-
-                foreach (var game in enabled)
-                {
-                    if (!game.Matches(name)) continue;
-                    // Stick with the game we are already capturing if it's still running.
-                    if (found is null || process.Id == preferredProcessId)
-                        found = new DetectedGame(process.Id, name, game);
-                    break;
-                }
+                if (!game.Enabled || game.Executables.Count == 0 || !game.Matches(process.Name)) continue;
+                if (process.ProcessId == preferredProcessId) return new DetectedGame(process.ProcessId, process.Name, game);
+                found ??= new DetectedGame(process.ProcessId, process.Name, game);
+                break;
             }
         }
         return found;
     }
 
     /// <summary>Ids of the library games that are running right now.</summary>
-    public static HashSet<string> RunningGameIds(IReadOnlyList<GameEntry> games)
+    public static HashSet<string> RunningGameIds(IReadOnlyList<GameEntry> games) =>
+        RunningGameIds(games, ProcessScanner.Snapshot());
+
+    public static HashSet<string> RunningGameIds(IReadOnlyList<GameEntry> games, IReadOnlyList<ProcessEntry> processes)
     {
-        var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var process in Process.GetProcesses())
-        {
-            using (process)
-            {
-                try { names.Add(process.ProcessName); }
-                catch (InvalidOperationException) { }
-            }
-        }
+        var names = new HashSet<string>(processes.Select(p => p.Name), StringComparer.OrdinalIgnoreCase);
         return games.Where(g => g.Executables.Any(names.Contains)).Select(g => g.Id).ToHashSet();
     }
 }

@@ -1,0 +1,37 @@
+<!-- Dark palette: warm charcoal rather than pure black, so cards still read as layers. -->
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Color x:Key="C.Accent">#8B74FF</Color>
+    <SolidColorBrush x:Key="Window" Color="#09090B"/>
+    <SolidColorBrush x:Key="Sidebar" Color="#0E0E10"/>
+    <SolidColorBrush x:Key="Surface" Color="#151517"/>
+    <SolidColorBrush x:Key="SurfaceSunken" Color="#101012"/>
+    <SolidColorBrush x:Key="Hover" Color="#10FFFFFF"/>
+    <SolidColorBrush x:Key="Pressed" Color="#1CFFFFFF"/>
+    <SolidColorBrush x:Key="Border" Color="#232326"/>
+    <SolidColorBrush x:Key="BorderStrong" Color="#303034"/>
+    <SolidColorBrush x:Key="Text" Color="#FAFAFA"/>
+    <SolidColorBrush x:Key="Text2" Color="#A1A1AA"/>
+    <SolidColorBrush x:Key="Text3" Color="#6B6B74"/>
+    <SolidColorBrush x:Key="Accent" Color="#8B74FF"/>
+    <SolidColorBrush x:Key="AccentText" Color="#FFFFFF"/>
+    <SolidColorBrush x:Key="AccentSoft" Color="#1D1838"/>
+    <SolidColorBrush x:Key="AccentBorder" Color="#3B3080"/>
+    <SolidColorBrush x:Key="Success" Color="#3DD68C"/>
+    <SolidColorBrush x:Key="SuccessSoft" Color="#0F2A1C"/>
+    <SolidColorBrush x:Key="Warning" Color="#F1B54A"/>
+    <SolidColorBrush x:Key="WarningSoft" Color="#2A2112"/>
+    <SolidColorBrush x:Key="Danger" Color="#FF6369"/>
+    <SolidColorBrush x:Key="Track" Color="#27272A"/>
+    <SolidColorBrush x:Key="Inverse" Color="#FAFAFA"/>
+    <SolidColorBrush x:Key="InverseText" Color="#09090B"/>
+    <SolidColorBrush x:Key="Scrim" Color="#66000000"/>
+    <SolidColorBrush x:Key="ScrollThumbFill" Color="#30FFFFFF"/>
+    <SolidColorBrush x:Key="Footstep" Color="#EFAE4C"/>
+    <SolidColorBrush x:Key="Voice" Color="#2DBDB9"/>
+    <SolidColorBrush x:Key="Utility" Color="#6A95EC"/>
+    <SolidColorBrush x:Key="Impact" Color="#EC6A8C"/>
+    <DropShadowEffect x:Key="CardShadow" Color="#000000" BlurRadius="18" ShadowDepth="2" Direction="270" Opacity="0.25"/>
+    <DropShadowEffect x:Key="PopupShadow" Color="#000000" BlurRadius="28" ShadowDepth="8" Direction="270" Opacity="0.45"/>
+    <DropShadowEffect x:Key="IslandShadow" Color="#000000" BlurRadius="34" ShadowDepth="10" Direction="270" Opacity="0.5"/>
+</ResourceDictionary>

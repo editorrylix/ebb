@@ -21,6 +21,8 @@ public sealed class MusicSessionController : IDisposable
 
     private const double RefreshIntervalSeconds = 2.0;
     private const int TickMilliseconds = 15;
+    private const int IdleTickMilliseconds = 60;
+    private const double IdleAfterSeconds = 1.0;
     private const float UserChangeThreshold = 0.015f;
     private const double MeterFallDbPerSecond = 15;
 
@@ -64,6 +66,9 @@ public sealed class MusicSessionController : IDisposable
 
     public void Start() => _thread.Start();
 
+    /// <summary>Makes the control thread tick right away (call when a duck is requested).</summary>
+    public void Wake() => _wake.Set();
+
     /// <summary>Sets which process names count as music sources. Thread-safe.</summary>
     public void SetSources(IEnumerable<string> processNames)
     {
@@ -78,6 +83,7 @@ public sealed class MusicSessionController : IDisposable
         var clock = Stopwatch.StartNew();
         double lastTick = 0;
         double lastRefresh = double.NegativeInfinity;
+        double lastActive = 0;
         MMDeviceEnumerator? enumerator = null;
 
         try
@@ -102,7 +108,10 @@ public sealed class MusicSessionController : IDisposable
                 UpdateJournal(gain);
                 Volatile.Write(ref _appliedGain, gain);
 
-                _wake.WaitOne(TickMilliseconds);
+                // Tick fast while the music is moving; relax when everything is at rest. A duck
+                // request wakes the thread immediately, so the attack is never delayed.
+                if (gain < 0.9999) lastActive = now;
+                _wake.WaitOne(now - lastActive > IdleAfterSeconds ? IdleTickMilliseconds : TickMilliseconds);
             }
         }
         catch (Exception ex)

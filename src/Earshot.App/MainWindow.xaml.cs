@@ -19,6 +19,8 @@ public partial class MainWindow : Window
         _viewModel = viewModel;
         DataContext = viewModel;
         Graph.Engine = viewModel.Engine;
+        HeroIsland.Controller = viewModel.Island;
+        Services.ThemeService.Track(this);
 
         SourceInitialized += (_, _) => UseRoundedCorners();
         StateChanged += (_, _) =>

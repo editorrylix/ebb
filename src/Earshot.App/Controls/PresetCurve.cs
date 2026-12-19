@@ -20,7 +20,14 @@ public sealed class PresetCurve : FrameworkElement
     public static readonly DependencyProperty ReleaseProperty = Register(nameof(Release), 1500.0);
     public static readonly DependencyProperty StrokeProperty =
         DependencyProperty.Register(nameof(Stroke), typeof(Brush), typeof(PresetCurve),
-            new FrameworkPropertyMetadata(new SolidColorBrush(Color.FromRgb(0x6E, 0x56, 0xCF)), FrameworkPropertyMetadataOptions.AffectsRender));
+            new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender));
+
+    public PresetCurve()
+    {
+        EventHandler repaint = (_, _) => InvalidateVisual();
+        Loaded += (_, _) => Services.ThemeService.Changed += repaint;
+        Unloaded += (_, _) => Services.ThemeService.Changed -= repaint;
+    }
 
     private static DependencyProperty Register(string name, double fallback) =>
         DependencyProperty.Register(name, typeof(double), typeof(PresetCurve),
@@ -30,7 +37,7 @@ public sealed class PresetCurve : FrameworkElement
     public double Attack { get => (double)GetValue(AttackProperty); set => SetValue(AttackProperty, value); }
     public double Hold { get => (double)GetValue(HoldProperty); set => SetValue(HoldProperty, value); }
     public double Release { get => (double)GetValue(ReleaseProperty); set => SetValue(ReleaseProperty, value); }
-    public Brush Stroke { get => (Brush)GetValue(StrokeProperty); set => SetValue(StrokeProperty, value); }
+    public Brush? Stroke { get => (Brush?)GetValue(StrokeProperty); set => SetValue(StrokeProperty, value); }
 
     protected override void OnRender(DrawingContext dc)
     {
@@ -77,12 +84,12 @@ public sealed class PresetCurve : FrameworkElement
         line.Freeze();
         area.Freeze();
 
-        var color = (Stroke as SolidColorBrush)?.Color ?? Color.FromRgb(0x6E, 0x56, 0xCF);
+        var color = (Stroke as SolidColorBrush)?.Color ?? Services.ThemeService.Color("Accent", Color.FromRgb(0x6E, 0x56, 0xCF));
         var fill = new LinearGradientBrush(Color.FromArgb(0x10, color.R, color.G, color.B), Color.FromArgb(0x38, color.R, color.G, color.B), 90);
         fill.Freeze();
-        var basePen = new Pen(new SolidColorBrush(Color.FromRgb(0xE8, 0xE5, 0xDF)), 1) { DashStyle = new DashStyle(new double[] { 2, 3 }, 0) };
+        var basePen = new Pen(new SolidColorBrush(Services.ThemeService.Color("BorderStrong", Color.FromRgb(0xE8, 0xE5, 0xDF))), 1) { DashStyle = new DashStyle(new double[] { 2, 3 }, 0) };
         basePen.Freeze();
-        var pen = new Pen(Stroke, 1.8) { LineJoin = PenLineJoin.Round, StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };
+        var pen = new Pen(new SolidColorBrush(color), 1.8) { LineJoin = PenLineJoin.Round, StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };
         pen.Freeze();
 
         dc.DrawLine(basePen, new Point(pad, top + 0.5), new Point(w - pad, top + 0.5));

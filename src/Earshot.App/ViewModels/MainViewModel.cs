@@ -8,6 +8,7 @@ using System.Windows.Data;
 using System.Windows.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Earshot.App.Island;
 using Earshot.App.Services;
 using Earshot.Core.Analysis;
 using Earshot.Core.Engine;
@@ -32,13 +33,14 @@ public sealed partial class MainViewModel : ObservableObject
     private readonly AppSettings _settings;
     private readonly DispatcherTimer _liveTimer;
     private readonly DispatcherTimer _saveTimer;
-    private readonly Func<string, bool> _applyHotkey;
+    private readonly Func<string, string, bool> _applyHotkey;
     private double _lastCueTime = double.NegativeInfinity;
     private int _tick;
-    private bool _scanningGames;
+    private bool _probing;
+    private string? _suggestionCandidate;
     private EngineStatus _status;
 
-    public MainViewModel(AdaptiveAudioEngine engine, SettingsStore store, AppSettings settings, Func<string, bool> applyHotkey)
+    public MainViewModel(AdaptiveAudioEngine engine, SettingsStore store, AppSettings settings, Func<string, string, bool> applyHotkey)
     {
         _engine = engine;
         _store = store;
@@ -66,6 +68,19 @@ public sealed partial class MainViewModel : ObservableObject
         };
 
         _hotkeyText = settings.ToggleHotkey;
+        _clutchHotkeyText = settings.ClutchHotkey;
+
+        NowPlaying = new NowPlayingService();
+        NowPlaying.Start(() => _settings.MusicSources.Where(s => s.Enabled).Select(s => s.ProcessName).ToList());
+        Island = new IslandController(engine, NowPlaying)
+        {
+            Hotkey = settings.ToggleHotkey,
+            ClutchHotkey = settings.ClutchHotkey,
+            ShowNowPlaying = settings.IslandNowPlaying,
+            GameCount = settings.Games.Count(g => g.Enabled),
+        };
+        _isWindowsDuckingOn = WindowsDucking.IsActive;
+        _showWelcome = !settings.HasSeenWelcome;
         Version = Assembly.GetEntryAssembly()?.GetName().Version?.ToString(3) ?? "0.1.0";
 
         _saveTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(600) };
@@ -76,9 +91,11 @@ public sealed partial class MainViewModel : ObservableObject
         _liveTimer.Start();
 
         engine.StatusChanged += (_, status) => Application.Current?.Dispatcher.BeginInvoke(() => ApplyStatus(status));
+        engine.RunningGamesChanged += (_, _) => Application.Current?.Dispatcher.BeginInvoke(ApplyRunningGames);
+        engine.SessionEnded += (_, _) => Application.Current?.Dispatcher.BeginInvoke(() => UpdateSession());
         RefreshUsage();
         ApplyStatus(engine.Status);
-        ScanGames();
+        ApplyRunningGames();
     }
 
     public AdaptiveAudioEngine Engine => _engine;
@@ -90,9 +107,13 @@ public sealed partial class MainViewModel : ObservableObject
     public ObservableCollection<RecentCueViewModel> RecentCues { get; } = new();
     public ObservableCollection<PickerItem> PickerItems { get; } = new();
     public string Version { get; }
+    public IslandController Island { get; }
+    public NowPlayingService NowPlaying { get; }
 
     public event EventHandler? EnabledChanged;
-    public event EventHandler? IndicatorChanged;
+
+    /// <summary>Island position or mode changed; the floating window needs reconfiguring.</summary>
+    public event EventHandler? IslandSettingsChanged;
 
     // ================================================================== navigation
 
@@ -139,6 +160,7 @@ public sealed partial class MainViewModel : ObservableObject
         };
 
         StatusLine = status.State == EngineState.Listening ? $"{status.GameName} · {status.PresetName}" : status.PresetName;
+        if (_engine.IsClutch) (StatusKey, StatusShort) = ("error", "Clutch on");
 
         Title = status.State switch
         {
@@ -163,7 +185,9 @@ public sealed partial class MainViewModel : ObservableObject
         OnPropertyChanged(nameof(IsEnabled));
         OnPropertyChanged(nameof(CurrentPreset));
         OnPropertyChanged(nameof(PresetContext));
-        UpdateIndicator();
+        Island.GameCount = ready;
+        Island.Update(status, _settings.Enabled, _engine.IsClutch);
+        UpdateSession();
     }
 
     /// <summary>Marks the preset and game Earshot is using right now.</summary>
@@ -185,8 +209,6 @@ public sealed partial class MainViewModel : ObservableObject
     [ObservableProperty] private int _musicAppCount;
     [ObservableProperty] private bool _hasRecentCues;
     [ObservableProperty] private bool _isRecording;
-    [ObservableProperty] private string _indicatorText = "Listening";
-    [ObservableProperty] private bool _isIndicatorDucking;
 
     private void LiveTick()
     {
@@ -195,14 +217,13 @@ public sealed partial class MainViewModel : ObservableObject
         MusicGain = gain;
         MusicVolumeText = $"{gain * 100:0}%";
         DuckText = duck < 0.3 ? "Full volume" : $"Lowered {duck:0} dB";
-        IsIndicatorDucking = duck >= 0.5;
-        IndicatorText = duck >= 0.5 ? $"Music -{duck:0} dB" : "Listening";
 
         double now = _engine.Now;
         foreach (var cue in _engine.GetCues(_lastCueTime))
         {
             _lastCueTime = cue.Time;
             CueStats.First(s => s.Category == cue.Category).Count++;
+            Island.PushCue(cue);
 
             // Voice is reported several times a second while someone talks: fold repeats together.
             if (RecentCues.Count > 0 && RecentCues[0].Category == cue.Category && cue.Time - RecentCues[0].Time < 1.5
@@ -215,9 +236,10 @@ public sealed partial class MainViewModel : ObservableObject
             while (RecentCues.Count > RecentCueCount) RecentCues.RemoveAt(RecentCues.Count - 1);
         }
         HasRecentCues = RecentCues.Count > 0;
+        Island.Poll();
 
         if (++_tick % 20 == 0) SlowTick(now);
-        if (_tick % 60 == 0) ScanGames();
+        if (_tick % 60 == 0) ProbeForGames();
     }
 
     private void SlowTick(double now)
@@ -244,32 +266,109 @@ public sealed partial class MainViewModel : ObservableObject
         };
     }
 
-    private async void ScanGames()
+    private void ApplyRunningGames()
     {
-        if (_scanningGames) return;
-        _scanningGames = true;
+        var running = _engine.RunningGameIds;
+        bool changed = false;
+        foreach (var g in Games)
+        {
+            bool now = running.Contains(g.Id);
+            if (g.IsRunning == now) continue;
+            g.IsRunning = now;
+            changed = true;
+        }
+        if (changed) GamesView.Refresh();
+    }
+
+    // ================================================================== session stats
+
+    [ObservableProperty] private bool _hasSession;
+    [ObservableProperty] private string _sessionLabel = "This session";
+    [ObservableProperty] private string _sessionGame = "";
+    [ObservableProperty] private string _sessionDuration = "";
+    [ObservableProperty] private string _sessionCues = "";
+    [ObservableProperty] private string _sessionCuesDetail = "";
+    [ObservableProperty] private string _sessionLowered = "";
+    [ObservableProperty] private string _sessionLoweredDetail = "";
+    [ObservableProperty] private double _sessionLoweredFraction;
+    [ObservableProperty] private string _sessionDeepest = "";
+
+    private void UpdateSession()
+    {
+        var current = _engine.CurrentSession;
+        var stats = current ?? _engine.LastSession;
+        HasSession = stats is not null;
+        if (stats is null) return;
+
+        SessionLabel = current is not null ? "This session" : $"Last session · {stats.StartedAt:ddd HH:mm}";
+        SessionGame = stats.GameName;
+        var d = stats.Duration;
+        SessionDuration = d.TotalHours >= 1 ? $"{(int)d.TotalHours}h {d.Minutes:00}m" : d.TotalMinutes >= 1 ? $"{(int)d.TotalMinutes}m {d.Seconds:00}s" : $"{d.Seconds}s";
+        SessionCues = stats.Cues.ToString("N0");
+        SessionCuesDetail = stats.Cues == 0 ? "No sounds yet" : $"{stats.CuesActedOn:N0} moved the music";
+        SessionLowered = $"{stats.LoweredFraction:P0}";
+        SessionLoweredDetail = $"{TimeSpan.FromSeconds(stats.SecondsLowered):m\\:ss} with music lowered";
+        SessionLoweredFraction = stats.LoweredFraction;
+        SessionDeepest = stats.DeepestDb < 0.5 ? "Never lowered" : $"Deepest dip \u2212{stats.DeepestDb:0} dB";
+    }
+
+    // ================================================================== game suggestions
+
+    [ObservableProperty] private GameSuggestion? _suggestion;
+    public bool HasSuggestion => Suggestion is not null;
+    partial void OnSuggestionChanged(GameSuggestion? value) => OnPropertyChanged(nameof(HasSuggestion));
+
+    /// <summary>Looks for a full-screen game that isn't in the library (twice in a row, to avoid noise).</summary>
+    private async void ProbeForGames()
+    {
+        if (_probing || Suggestion is not null || _status.State == EngineState.Listening) return;
+        _probing = true;
         try
         {
-            var snapshot = _settings.Games.Select(g => g.Clone()).ToList();
-            var running = await Task.Run(() => GameDetector.RunningGameIds(snapshot));
-            bool changed = false;
-            foreach (var g in Games)
+            var known = _settings.Games.SelectMany(g => g.Executables).Concat(_settings.MusicSources.Select(s => s.ProcessName)).ToList();
+            var ignored = _settings.IgnoredSuggestions.ToList();
+            var found = await Task.Run(() => GameSuggester.Probe(known, ignored));
+            if (found is null)
             {
-                bool now = running.Contains(g.Id);
-                if (g.IsRunning == now) continue;
-                g.IsRunning = now;
-                changed = true;
+                _suggestionCandidate = null;
             }
-            if (changed) GamesView.Refresh();
+            else if (_suggestionCandidate == found.ProcessName)
+            {
+                Suggestion = found;
+                Island.Announce($"Playing {found.DisplayName}?", "Open Earshot to listen to it too", "\uE7FC", IslandController.Violet, 3.2);
+            }
+            else
+            {
+                _suggestionCandidate = found.ProcessName;
+            }
         }
-        catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception) { }
         finally
         {
-            _scanningGames = false;
+            _probing = false;
         }
     }
 
-    // ================================================================== master switch & indicator
+    [RelayCommand]
+    private void AddSuggestion()
+    {
+        if (Suggestion is not { } s) return;
+        var model = new GameEntry { Name = s.DisplayName, Executables = new List<string> { s.ProcessName }, PresetId = _settings.DefaultPresetId };
+        _settings.Games.Insert(0, model);
+        Games.Insert(0, new GameViewModel(model, PresetById(model.PresetId), SettingsChanged));
+        Suggestion = null;
+        SettingsChanged();
+    }
+
+    [RelayCommand]
+    private void DismissSuggestion()
+    {
+        if (Suggestion is not { } s) return;
+        _settings.IgnoredSuggestions.Add(s.ProcessName);
+        Suggestion = null;
+        SettingsChanged();
+    }
+
+    // ================================================================== master switch, clutch, island
 
     public bool IsEnabled
     {
@@ -280,6 +379,7 @@ public sealed partial class MainViewModel : ObservableObject
             _settings.Enabled = value;
             OnPropertyChanged();
             SettingsChanged();
+            Island.Update(_status, value, _engine.IsClutch);
             EnabledChanged?.Invoke(this, EventArgs.Empty);
         }
     }
@@ -287,25 +387,100 @@ public sealed partial class MainViewModel : ObservableObject
     [RelayCommand]
     private void ToggleEnabled() => IsEnabled = !IsEnabled;
 
-    public bool ShowIndicator
+    public bool IsClutch => _engine.IsClutch;
+
+    /// <summary>Holds the music right down until toggled again, whatever the game is doing.</summary>
+    [RelayCommand]
+    private void ToggleClutch()
     {
-        get => _settings.ShowIndicator;
+        _engine.SetClutch(!_engine.IsClutch);
+        OnPropertyChanged(nameof(IsClutch));
+        if (_status is not null) ApplyStatus(_status);
+        Island.Update(_status, _settings.Enabled, _engine.IsClutch);
+        EnabledChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    public string IslandMode
+    {
+        get => _settings.IslandMode;
         set
         {
-            if (_settings.ShowIndicator == value) return;
-            _settings.ShowIndicator = value;
+            if (value is null || _settings.IslandMode == value) return;
+            _settings.IslandMode = value;
             OnPropertyChanged();
             SettingsChanged();
-            UpdateIndicator();
+            IslandSettingsChanged?.Invoke(this, EventArgs.Empty);
         }
     }
 
-    public bool IsIndicatorVisible => _settings.ShowIndicator && _settings.Enabled && _status.State == EngineState.Listening;
-
-    private void UpdateIndicator()
+    public string IslandPosition
     {
-        OnPropertyChanged(nameof(IsIndicatorVisible));
-        IndicatorChanged?.Invoke(this, EventArgs.Empty);
+        get => _settings.IslandPosition;
+        set
+        {
+            if (value is null || _settings.IslandPosition == value) return;
+            _settings.IslandPosition = value;
+            OnPropertyChanged();
+            SettingsChanged();
+            IslandSettingsChanged?.Invoke(this, EventArgs.Empty);
+            Island.Announce("Island moved", value == "top" ? "It now sits at the top of your screen" : "It now sits above the taskbar", "\uE8A7", IslandController.Violet, 2);
+        }
+    }
+
+    public bool IslandNowPlaying
+    {
+        get => _settings.IslandNowPlaying;
+        set
+        {
+            if (_settings.IslandNowPlaying == value) return;
+            _settings.IslandNowPlaying = value;
+            Island.ShowNowPlaying = value;
+            OnPropertyChanged();
+            SettingsChanged();
+        }
+    }
+
+    /// <summary>Shows a sample notification on the floating island so the user can see where it is.</summary>
+    [RelayCommand]
+    private void TestIsland() =>
+        Island.Announce("This is the island", "It shows up here while you play", "\uE7FC", IslandController.Violet, 3);
+
+    public string ThemeMode
+    {
+        get => _settings.Theme;
+        set
+        {
+            if (value is null || _settings.Theme == value) return;
+            _settings.Theme = value;
+            ThemeService.SetMode(value);
+            OnPropertyChanged();
+            SettingsChanged();
+        }
+    }
+
+    // ================================================================== Windows' own ducking
+
+    [ObservableProperty] private bool _isWindowsDuckingOn;
+    public string WindowsDuckingText => $"During calls Windows {WindowsDucking.Describe()}, your game included. That fights Earshot.";
+
+    [RelayCommand]
+    private void FixWindowsDucking()
+    {
+        WindowsDucking.Disable();
+        IsWindowsDuckingOn = WindowsDucking.IsActive;
+        if (!IsWindowsDuckingOn) Island.Announce("Fixed", "Windows no longer turns your game down during calls", "\uE73E", IslandController.Green, 2.4);
+    }
+
+    // ================================================================== welcome
+
+    [ObservableProperty] private bool _showWelcome;
+
+    [RelayCommand]
+    private void DismissWelcome()
+    {
+        ShowWelcome = false;
+        _settings.HasSeenWelcome = true;
+        SettingsChanged();
     }
 
     // ================================================================== presets
@@ -525,7 +700,6 @@ public sealed partial class MainViewModel : ObservableObject
                 _settings.Games.Insert(0, model);
                 Games.Insert(0, new GameViewModel(model, PresetById(model.PresetId), SettingsChanged));
                 SettingsChanged();
-                ScanGames();
             }
             GameSearch = "";
         }
@@ -601,9 +775,10 @@ public sealed partial class MainViewModel : ObservableObject
     [RelayCommand]
     private void ApplyHotkey()
     {
-        if (_applyHotkey(HotkeyText))
+        if (_applyHotkey("toggle", HotkeyText))
         {
             _settings.ToggleHotkey = HotkeyText;
+            Island.Hotkey = HotkeyText;
             HotkeyMessage = $"{HotkeyText} now pauses and resumes Earshot.";
             OnPropertyChanged(nameof(Hotkey));
             SettingsChanged();
@@ -612,6 +787,33 @@ public sealed partial class MainViewModel : ObservableObject
         {
             HotkeyMessage = "That shortcut is taken or not valid. Try something like Ctrl+Alt+M.";
         }
+    }
+
+    [ObservableProperty] private string _clutchHotkeyText;
+    [ObservableProperty] private string _clutchHotkeyMessage = "";
+    public string ClutchHotkey => _settings.ClutchHotkey;
+
+    [RelayCommand]
+    private void ApplyClutchHotkey()
+    {
+        if (_applyHotkey("clutch", ClutchHotkeyText))
+        {
+            _settings.ClutchHotkey = ClutchHotkeyText;
+            Island.ClutchHotkey = ClutchHotkeyText;
+            ClutchHotkeyMessage = $"{ClutchHotkeyText} now holds your music down until you press it again.";
+            OnPropertyChanged(nameof(ClutchHotkey));
+            SettingsChanged();
+        }
+        else
+        {
+            ClutchHotkeyMessage = "That shortcut is taken or not valid. Try something like Ctrl+Alt+N.";
+        }
+    }
+
+    public double ClutchDepthDb
+    {
+        get => _settings.ClutchDepthDb;
+        set { if (Math.Abs(_settings.ClutchDepthDb - value) < 1e-9) return; _settings.ClutchDepthDb = value; OnPropertyChanged(); SettingsChanged(); }
     }
 
     [RelayCommand]
@@ -645,7 +847,7 @@ public sealed partial class MainViewModel : ObservableObject
         RefreshActive();
         OnPropertyChanged(nameof(CurrentPreset));
         OnPropertyChanged(nameof(PresetContext));
-        UpdateIndicator();
+        Island.PresetChanged(_engine.ActivePreset.Name);
         _saveTimer.Stop();
         _saveTimer.Start();
     }

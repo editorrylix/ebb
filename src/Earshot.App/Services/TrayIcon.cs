@@ -18,7 +18,12 @@ public sealed class TrayIcon : IDisposable
     private readonly System.Drawing.Icon _pausedIcon;
     private readonly ContextMenu _menu;
     private readonly MenuItem _toggleItem;
+    private readonly MenuItem _clutchItem;
     private readonly Separator _header;
+    private readonly Separator _presetLabel;
+    private readonly List<MenuItem> _presetItems = new();
+    private readonly Style _itemStyle;
+    private readonly int _presetInsertIndex;
 
     public TrayIcon(string hotkey)
     {
@@ -34,7 +39,7 @@ public sealed class TrayIcon : IDisposable
 
         var app = Application.Current;
         _menu = new ContextMenu { Style = (Style)app.FindResource("TrayMenu"), Placement = PlacementMode.MousePoint };
-        var itemStyle = (Style)app.FindResource("TrayMenuItem");
+        var itemStyle = _itemStyle = (Style)app.FindResource("TrayMenuItem");
         var separatorStyle = (Style)app.FindResource("TraySeparator");
 
         _header = new Separator { Template = HeaderTemplate(), Focusable = false };
@@ -45,25 +50,51 @@ public sealed class TrayIcon : IDisposable
         open.Click += (_, _) => OpenRequested?.Invoke(this, EventArgs.Empty);
         _toggleItem = new MenuItem { Header = "Pause ducking", InputGestureText = hotkey, Style = itemStyle };
         _toggleItem.Click += (_, _) => ToggleRequested?.Invoke(this, EventArgs.Empty);
-        var preview = new MenuItem { Header = "Preview a duck", Style = itemStyle };
-        preview.Click += (_, _) => PreviewRequested?.Invoke(this, EventArgs.Empty);
+        _clutchItem = new MenuItem { Header = "Clutch: hold music down", Style = itemStyle };
+        _clutchItem.Click += (_, _) => ClutchRequested?.Invoke(this, EventArgs.Empty);
+        _presetLabel = new Separator { Template = LabelTemplate(), Focusable = false, Tag = "Preset" };
         var quit = new MenuItem { Header = "Quit", Style = itemStyle };
         quit.Click += (_, _) => QuitRequested?.Invoke(this, EventArgs.Empty);
 
         _menu.Items.Add(open);
         _menu.Items.Add(_toggleItem);
-        _menu.Items.Add(preview);
+        _menu.Items.Add(_clutchItem);
+        _menu.Items.Add(new Separator { Style = separatorStyle });
+        _menu.Items.Add(_presetLabel);
+        _presetInsertIndex = _menu.Items.Count;
         _menu.Items.Add(new Separator { Style = separatorStyle });
         _menu.Items.Add(quit);
     }
 
     public event EventHandler? OpenRequested;
     public event EventHandler? ToggleRequested;
-    public event EventHandler? PreviewRequested;
+    public event EventHandler? ClutchRequested;
+    public event EventHandler<string>? PresetRequested;
+
+    /// <summary>Raised just before the menu opens so the owner can refresh it.</summary>
+    public event EventHandler? MenuOpening;
     public event EventHandler? QuitRequested;
 
-    public void Update(bool enabled, string status, string hotkey)
+    public void Update(bool enabled, string status, string hotkey, bool clutch, string clutchHotkey,
+        IReadOnlyList<(string Id, string Name)> presets, string currentPresetId, string presetContext)
     {
+        _clutchItem.Header = clutch ? "Release clutch" : "Clutch: hold music down";
+        _clutchItem.InputGestureText = clutchHotkey;
+        _clutchItem.IsChecked = clutch;
+        _presetLabel.Tag = presetContext;
+
+        foreach (var item in _presetItems) _menu.Items.Remove(item);
+        _presetItems.Clear();
+        int index = _presetInsertIndex;
+        foreach (var (id, name) in presets)
+        {
+            var item = new MenuItem { Header = name, Style = _itemStyle, IsChecked = id == currentPresetId };
+            string captured = id;
+            item.Click += (_, _) => PresetRequested?.Invoke(this, captured);
+            _menu.Items.Insert(index++, item);
+            _presetItems.Add(item);
+        }
+
         _icon.Icon = enabled ? _activeIcon : _pausedIcon;
         string text = $"Earshot · {status}";
         _icon.Text = text.Length > 63 ? text[..63] : text;
@@ -81,6 +112,7 @@ public sealed class TrayIcon : IDisposable
 
     private void ShowMenu()
     {
+        MenuOpening?.Invoke(this, EventArgs.Empty);
         _menu.IsOpen = true;
         // The menu must own the foreground or it won't close when the user clicks elsewhere.
         if (PresentationSource.FromVisual(_menu) is HwndSource source)
@@ -92,10 +124,20 @@ public sealed class TrayIcon : IDisposable
         const string xaml = """
             <ControlTemplate xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" TargetType="Separator">
                 <StackPanel Margin="16,6,16,4">
-                    <TextBlock Text="Earshot" FontFamily="pack://application:,,,/Earshot;component/Assets/Fonts/#Instrument Serif" FontSize="22" Foreground="#1D1C1A"/>
+                    <TextBlock Text="Earshot" FontFamily="Segoe UI Variable Display, Segoe UI" FontWeight="SemiBold" FontSize="16" Foreground="{DynamicResource Text}"/>
                     <TextBlock Text="{TemplateBinding Tag}" FontFamily="Segoe UI Variable Text, Segoe UI"
-                               FontSize="12.5" Foreground="#6E6A63" Margin="0,0,0,0"/>
+                               FontSize="12.5" Foreground="{DynamicResource Text2}" Margin="0,0,0,0"/>
                 </StackPanel>
+            </ControlTemplate>
+            """;
+        return (ControlTemplate)System.Windows.Markup.XamlReader.Parse(xaml);
+    }
+
+    private static ControlTemplate LabelTemplate()
+    {
+        const string xaml = """
+            <ControlTemplate xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" TargetType="Separator">
+                <TextBlock Text="{TemplateBinding Tag}" Margin="16,6,16,3" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource Text3}"/>
             </ControlTemplate>
             """;
         return (ControlTemplate)System.Windows.Markup.XamlReader.Parse(xaml);

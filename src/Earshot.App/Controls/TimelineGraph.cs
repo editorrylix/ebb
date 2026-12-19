@@ -1,4 +1,4 @@
-﻿using System.Globalization;
+using System.Globalization;
 using System.Windows;
 using System.Windows.Media;
 using Earshot.Core.Analysis;
@@ -10,7 +10,7 @@ namespace Earshot.App.Controls;
 /// The live picture of the last few seconds: game activity (soft grey bars), music volume
 /// (violet curve that dips when Earshot ducks) and the cues behind each dip (coloured pips).
 /// </summary>
-public sealed class TimelineGraph : FrameworkElement
+public sealed class TimelineGraph : FrameworkElement, Motion.IFrameAnimated
 {
     private const double WindowSeconds = 12;
     private const double DuckScaleDb = 24;
@@ -19,24 +19,50 @@ public sealed class TimelineGraph : FrameworkElement
     private static readonly Typeface LabelFace = new(new FontFamily("Segoe UI Variable Text, Segoe UI"),
         FontStyles.Normal, FontWeights.Normal, FontStretches.Normal);
 
-    private static readonly Color Accent = Color.FromRgb(0x6E, 0x56, 0xCF);
-    private static readonly Color Ink = Color.FromRgb(0x1D, 0x1C, 0x1A);
+    private Brush _labelBrush = null!;
+    private Brush _gameBrush = null!;
+    private Pen _gridPen = null!;
+    private Pen _basePen = null!;
+    private Pen _curvePen = null!;
+    private Brush _areaBrush = null!;
+    private Brush _nowHalo = null!;
+    private Brush _nowDot = null!;
+    private Pen _nowRing = null!;
+    private readonly Dictionary<Color, Brush> _cueBrushes = new();
 
-    private readonly Brush _labelBrush = Freeze(new SolidColorBrush(Color.FromRgb(0xA2, 0x9E, 0x96)));
-    private readonly Brush _gameBrush = Freeze(new SolidColorBrush(Color.FromArgb(0x1C, Ink.R, Ink.G, Ink.B)));
-    private readonly Pen _gridPen = Freeze(new Pen(Freeze(new SolidColorBrush(Color.FromRgb(0xE8, 0xE5, 0xDF))), 1)
-        { DashStyle = new DashStyle(new double[] { 3, 4 }, 0) });
-    private readonly Pen _basePen = Freeze(new Pen(Freeze(new SolidColorBrush(Color.FromRgb(0xE8, 0xE5, 0xDF))), 1));
-    private readonly Pen _curvePen = Freeze(new Pen(Freeze(new SolidColorBrush(Accent)), 2.2)
-        { LineJoin = PenLineJoin.Round, StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round });
-    private readonly Brush _areaBrush = Freeze(new LinearGradientBrush(new GradientStopCollection
+    /// <summary>Rebuilds pens and brushes from the current theme palette.</summary>
+    private void BuildPalette()
     {
-        new(Color.FromArgb(0x2C, Accent.R, Accent.G, Accent.B), 0),
-        new(Color.FromArgb(0x00, Accent.R, Accent.G, Accent.B), 1),
-    }, 90));
-    private readonly Brush _nowHalo = Freeze(new SolidColorBrush(Color.FromArgb(0x30, Accent.R, Accent.G, Accent.B)));
-    private readonly Brush _nowDot = Freeze(new SolidColorBrush(Accent));
-    private readonly Pen _nowRing = Freeze(new Pen(Brushes.White, 2));
+        var accent = Services.ThemeService.Color("Accent", Color.FromRgb(0x6E, 0x56, 0xCF));
+        var ink = Services.ThemeService.Color("Text", Color.FromRgb(0x09, 0x09, 0x0B));
+        var line = Services.ThemeService.Color("Border", Color.FromRgb(0xE8, 0xE5, 0xDF));
+        var surface = Services.ThemeService.Color("Surface", Colors.White);
+        _labelBrush = Freeze(new SolidColorBrush(Services.ThemeService.Color("Text3", Color.FromRgb(0xA2, 0x9E, 0x96))));
+        _gameBrush = Freeze(new SolidColorBrush(Color.FromArgb(0x22, ink.R, ink.G, ink.B)));
+        _gridPen = Freeze(new Pen(Freeze(new SolidColorBrush(line)), 1) { DashStyle = new DashStyle(new double[] { 3, 4 }, 0) });
+        _basePen = Freeze(new Pen(Freeze(new SolidColorBrush(line)), 1));
+        _curvePen = Freeze(new Pen(Freeze(new SolidColorBrush(accent)), 2.2)
+            { LineJoin = PenLineJoin.Round, StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round });
+        _areaBrush = Freeze(new LinearGradientBrush(new GradientStopCollection
+        {
+            new(Color.FromArgb(0x34, accent.R, accent.G, accent.B), 0),
+            new(Color.FromArgb(0x00, accent.R, accent.G, accent.B), 1),
+        }, 90));
+        _nowHalo = Freeze(new SolidColorBrush(Color.FromArgb(0x30, accent.R, accent.G, accent.B)));
+        _nowDot = Freeze(new SolidColorBrush(accent));
+        _nowRing = Freeze(new Pen(Freeze(new SolidColorBrush(surface)), 2));
+        _cueBrushes.Clear();
+        InvalidateVisual();
+    }
+
+    private Brush CueBrush(Color c)
+    {
+        if (_cueBrushes.TryGetValue(c, out var b)) return b;
+        if (_cueBrushes.Count > 400) _cueBrushes.Clear();
+        b = Freeze(new SolidColorBrush(c));
+        _cueBrushes[c] = b;
+        return b;
+    }
 
     private double _lastRender;
     private List<TimelinePoint> _points = new();
@@ -45,9 +71,12 @@ public sealed class TimelineGraph : FrameworkElement
 
     public TimelineGraph()
     {
-        Loaded += (_, _) => CompositionTarget.Rendering += OnRendering;
-        Unloaded += (_, _) => CompositionTarget.Rendering -= OnRendering;
+        Loaded += (_, _) => Wake();
+        Unloaded += (_, _) => Motion.FrameTicker.Cancel(this);
+        IsVisibleChanged += (_, _) => Wake();
         SnapsToDevicePixels = true;
+        BuildPalette();
+        Services.ThemeService.Changed += (_, _) => BuildPalette();
     }
 
     public AdaptiveAudioEngine? Engine { get; set; }
@@ -61,17 +90,42 @@ public sealed class TimelineGraph : FrameworkElement
         _ => Colors.Gray,
     };
 
-    private void OnRendering(object? sender, EventArgs e)
+    private bool _ticking;
+
+    private void Wake()
     {
-        if (Engine is null || !IsVisible) return;
+        if (_ticking || !IsVisible || !IsLoaded) return;
+        _ticking = true;
+        Motion.FrameTicker.Request(this);
+    }
+
+    bool Motion.IFrameAnimated.OnFrame(double dt)
+    {
+        if (Engine is null || !IsVisible)
+        {
+            _ticking = false;
+            return false;
+        }
+
+        // A flat, silent graph looks the same frame to frame: redraw it only a couple of times a second.
         double now = Engine.Now;
-        if (now - _lastRender < 1.0 / 60) return;
+        double interval = IsQuiet() ? 0.5 : 1.0 / 60;
+        if (now - _lastRender < interval) return true;
         _lastRender = now;
 
         _now = now;
-        _points = Engine.GetTimeline(now - WindowSeconds - 0.5);
-        _cues = Engine.GetCues(now - WindowSeconds - 0.5);
+        Engine.CopyTimeline(now - WindowSeconds - 0.5, _points);
+        Engine.CopyCues(now - WindowSeconds - 0.5, _cues);
         InvalidateVisual();
+        return true;
+    }
+
+    private bool IsQuiet()
+    {
+        if (_cues.Count > 0 || Engine!.CurrentDuckDb > 0.05 || Engine.GameLevelDb > -90) return false;
+        foreach (var p in _points)
+            if (p.DuckDb > 0.05 || p.GameLevelDb > -90) return false;
+        return true;
     }
 
     protected override void OnRender(DrawingContext dc)
@@ -166,9 +220,9 @@ public sealed class TimelineGraph : FrameworkElement
             double y = plotH - 6;
             byte haloAlpha = (byte)(Math.Clamp(1 - age / 1.2, 0, 1) * 70);
             if (haloAlpha > 4)
-                dc.DrawEllipse(new SolidColorBrush(Color.FromArgb(haloAlpha, color.R, color.G, color.B)), null, new Point(x, y), r + 6, r + 6);
+                dc.DrawEllipse(CueBrush(Color.FromArgb(haloAlpha, color.R, color.G, color.B)), null, new Point(x, y), r + 6, r + 6);
             byte alpha = (byte)(importance > 0.02 ? 255 : 90);
-            dc.DrawEllipse(new SolidColorBrush(Color.FromArgb(alpha, color.R, color.G, color.B)), _nowRing, new Point(x, y), r, r);
+            dc.DrawEllipse(CueBrush(Color.FromArgb(alpha, color.R, color.G, color.B)), _nowRing, new Point(x, y), r, r);
         }
 
         dc.Pop();

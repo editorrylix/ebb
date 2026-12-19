@@ -5,7 +5,7 @@ namespace Earshot.Core.Settings;
 
 public sealed class AppSettings
 {
-    public const int CurrentSchema = 2;
+    public const int CurrentSchema = 3;
 
     public int SchemaVersion { get; set; } = CurrentSchema;
 
@@ -36,6 +36,29 @@ public sealed class AppSettings
     public bool ShowIndicator { get; set; } = true;
 
     public string ToggleHotkey { get; set; } = "Ctrl+Alt+M";
+
+    /// <summary>Hotkey that holds the music right down until pressed again (for clutch moments).</summary>
+    public string ClutchHotkey { get; set; } = "Ctrl+Alt+N";
+
+    /// <summary>How far clutch mode lowers the music, in dB.</summary>
+    public double ClutchDepthDb { get; set; } = 30;
+
+    /// <summary>"system", "light" or "dark".</summary>
+    public string Theme { get; set; } = "system";
+
+    /// <summary>Where the floating island sits: "top" or "bottom".</summary>
+    public string IslandPosition { get; set; } = "top";
+
+    /// <summary>"always" (while listening), "activity" (only when something happens) or "off".</summary>
+    public string IslandMode { get; set; } = "always";
+
+    /// <summary>Show the song that's playing in the island.</summary>
+    public bool IslandNowPlaying { get; set; } = true;
+
+    /// <summary>Process names the user said are not games, so Earshot stops suggesting them.</summary>
+    public List<string> IgnoredSuggestions { get; set; } = new();
+
+    public bool HasSeenWelcome { get; set; }
 
     public SoundPreset GetPreset(string? id) =>
         Presets.FirstOrDefault(p => p.Id == id)
@@ -75,6 +98,12 @@ public sealed class AppSettings
         if (Presets.All(p => p.Id != DefaultPresetId)) DefaultPresetId = BuiltInPresets.BalancedId;
         if (ForcePresetId is not null && Presets.All(p => p.Id != ForcePresetId)) ForcePresetId = null;
 
+        if (Theme is not ("system" or "light" or "dark")) Theme = "system";
+        if (IslandPosition is not ("top" or "bottom")) IslandPosition = "top";
+        if (IslandMode is not ("always" or "activity" or "off")) IslandMode = "always";
+        if (!ShowIndicator && IslandMode == "always" && SchemaVersion < CurrentSchema) IslandMode = "off";
+        IgnoredSuggestions ??= new();
+        ClutchDepthDb = Math.Clamp(ClutchDepthDb, 6, 60);
         Sensitivity = Math.Clamp(Sensitivity, 0, 1);
         DuckStrength = Math.Clamp(DuckStrength, 0.25, 1.5);
         SchemaVersion = CurrentSchema;

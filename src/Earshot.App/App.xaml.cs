@@ -23,7 +23,7 @@ public partial class App : Application
     private TrayIcon? _tray;
     private HotkeyService? _hotkey;
     private MainWindow? _window;
-    private IndicatorWindow? _indicator;
+    private IslandWindow? _island;
     private bool _shownTrayHint;
     private int _shuttingDown;
 
@@ -41,30 +41,46 @@ public partial class App : Application
         base.OnStartup(e);
         HookCrashHandlers();
 
-        _store = new SettingsStore();
+        // --data <folder> runs against a separate settings folder (used for testing and demos).
+        int dataArg = Array.FindIndex(e.Args, a => a.Equals("--data", StringComparison.OrdinalIgnoreCase));
+        _store = dataArg >= 0 && dataArg + 1 < e.Args.Length ? new SettingsStore(e.Args[dataArg + 1]) : new SettingsStore();
         _settings = _store.Load();
+
+        int themeArg = Array.FindIndex(e.Args, a => a.Equals("--theme", StringComparison.OrdinalIgnoreCase));
+        ThemeService.Initialize(themeArg >= 0 && themeArg + 1 < e.Args.Length ? e.Args[themeArg + 1] : _settings.Theme);
 
         _engine = new AdaptiveAudioEngine(_store.Directory);
         _engine.Start(_settings);
 
         _hotkey = new HotkeyService();
-        _hotkey.Pressed += (_, _) => _viewModel.ToggleEnabledCommand.Execute(null);
-        _hotkey.Register(_settings.ToggleHotkey);
+        _hotkey.Pressed += (_, name) =>
+        {
+            if (name == "toggle") _viewModel.ToggleEnabledCommand.Execute(null);
+            else if (name == "clutch") _viewModel.ToggleClutchCommand.Execute(null);
+        };
+        _hotkey.Register("toggle", _settings.ToggleHotkey);
+        _hotkey.Register("clutch", _settings.ClutchHotkey);
 
-        _viewModel = new MainViewModel(_engine, _store, _settings, gesture => _hotkey.Register(gesture));
+        _viewModel = new MainViewModel(_engine, _store, _settings, (name, gesture) => _hotkey.Register(name, gesture));
 
         _tray = new TrayIcon(_settings.ToggleHotkey);
         _tray.OpenRequested += (_, _) => ShowMainWindow();
         _tray.ToggleRequested += (_, _) => _viewModel.ToggleEnabledCommand.Execute(null);
-        _tray.PreviewRequested += (_, _) => _engine.PreviewDuck();
+        _tray.ClutchRequested += (_, _) => _viewModel.ToggleClutchCommand.Execute(null);
+        _tray.PresetRequested += (_, id) =>
+        {
+            var preset = _viewModel.Presets.FirstOrDefault(p => p.Id == id);
+            if (preset is not null) _viewModel.CurrentPreset = preset;
+        };
+        _tray.MenuOpening += (_, _) => UpdateTray();
         _tray.QuitRequested += (_, _) => Quit();
         _engine.StatusChanged += (_, _) => Dispatcher.BeginInvoke(UpdateTray);
         _viewModel.EnabledChanged += (_, _) => UpdateTray();
         UpdateTray();
 
-        _indicator = new IndicatorWindow(_viewModel);
-        _viewModel.IndicatorChanged += (_, _) => UpdateIndicator();
-        UpdateIndicator();
+        _island = new IslandWindow(_viewModel.Island);
+        _island.Configure(_settings.IslandMode, _settings.IslandPosition);
+        _viewModel.IslandSettingsChanged += (_, _) => _island.Configure(_settings.IslandMode, _settings.IslandPosition);
 
         _showEvent = new EventWaitHandle(false, EventResetMode.AutoReset, ShowEventName);
         var listener = new Thread(() =>
@@ -125,14 +141,8 @@ public partial class App : Application
             EngineState.Error => "Needs attention",
             _ => "Starting",
         };
-        _tray.Update(_settings.Enabled, text, _settings.ToggleHotkey);
-    }
-
-    private void UpdateIndicator()
-    {
-        if (_indicator is null) return;
-        if (_viewModel.IsIndicatorVisible) _indicator.ShowIndicator();
-        else _indicator.HideIndicator();
+        _tray.Update(_settings.Enabled, text, _settings.ToggleHotkey, _engine.IsClutch, _settings.ClutchHotkey,
+            _viewModel.Presets.Select(p => (p.Id, p.Name)).ToList(), _engine.ActivePreset.Id, _viewModel.PresetContext);
     }
 
     public void Quit()
@@ -140,7 +150,8 @@ public partial class App : Application
         if (Interlocked.Exchange(ref _shuttingDown, 1) == 1) return;
         _viewModel?.SaveNow();
         _window?.Close();
-        _indicator?.Close();
+        _island?.Close();
+        _viewModel?.NowPlaying.Dispose();
         _hotkey?.Dispose();
         _tray?.Dispose();
         _engine?.Dispose(); // puts every music app back at the user's volume

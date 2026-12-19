@@ -4,15 +4,15 @@ using System.Windows.Interop;
 
 namespace Earshot.App.Services;
 
-/// <summary>One system-wide shortcut (e.g. Ctrl+Alt+M), delivered through a message-only window.</summary>
+/// <summary>System-wide shortcuts (e.g. Ctrl+Alt+M), delivered through a message-only window.</summary>
 public sealed class HotkeyService : IDisposable
 {
     private const int WM_HOTKEY = 0x0312;
-    private const int HotkeyId = 0xE5;
     private const uint MOD_ALT = 0x1, MOD_CONTROL = 0x2, MOD_SHIFT = 0x4, MOD_WIN = 0x8, MOD_NOREPEAT = 0x4000;
 
     private readonly HwndSource _source;
-    private bool _registered;
+    private readonly Dictionary<string, int> _ids = new();
+    private readonly HashSet<int> _registered = new();
 
     public HotkeyService()
     {
@@ -20,15 +20,22 @@ public sealed class HotkeyService : IDisposable
         _source.AddHook(WndProc);
     }
 
-    public event EventHandler? Pressed;
+    /// <summary>Raised with the name the shortcut was registered under.</summary>
+    public event EventHandler<string>? Pressed;
 
-    /// <summary>Registers a shortcut such as "Ctrl+Alt+M". Returns false if it is invalid or taken.</summary>
-    public bool Register(string gesture)
+    /// <summary>
+    /// Registers (or replaces) the shortcut called <paramref name="name"/>, e.g. "Ctrl+Alt+M".
+    /// Returns false if it is invalid or another app already owns it.
+    /// </summary>
+    public bool Register(string name, string gesture)
     {
-        Unregister();
+        if (!_ids.TryGetValue(name, out int id)) _ids[name] = id = 0xE5 + _ids.Count;
+        Unregister(id);
+        if (string.IsNullOrWhiteSpace(gesture)) return true; // cleared
         if (!TryParse(gesture, out uint modifiers, out uint vk)) return false;
-        _registered = RegisterHotKey(_source.Handle, HotkeyId, modifiers | MOD_NOREPEAT, vk);
-        return _registered;
+        if (!RegisterHotKey(_source.Handle, id, modifiers | MOD_NOREPEAT, vk)) return false;
+        _registered.Add(id);
+        return true;
     }
 
     public static bool TryParse(string gesture, out uint modifiers, out uint vk)
@@ -61,23 +68,27 @@ public sealed class HotkeyService : IDisposable
 
     private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
     {
-        if (msg == WM_HOTKEY && wParam.ToInt32() == HotkeyId)
+        if (msg == WM_HOTKEY)
         {
-            Pressed?.Invoke(this, EventArgs.Empty);
-            handled = true;
+            int id = wParam.ToInt32();
+            foreach (var (name, value) in _ids)
+            {
+                if (value != id) continue;
+                Pressed?.Invoke(this, name);
+                handled = true;
+            }
         }
         return IntPtr.Zero;
     }
 
-    private void Unregister()
+    private void Unregister(int id)
     {
-        if (_registered) UnregisterHotKey(_source.Handle, HotkeyId);
-        _registered = false;
+        if (_registered.Remove(id)) UnregisterHotKey(_source.Handle, id);
     }
 
     public void Dispose()
     {
-        Unregister();
+        foreach (var id in _registered.ToList()) Unregister(id);
         _source.RemoveHook(WndProc);
         _source.Dispose();
     }

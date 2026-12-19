@@ -1,0 +1,9 @@
+<Window x:Class="Earshot.App.IslandWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:i="clr-namespace:Earshot.App.Island"
+        Title="Earshot island" WindowStyle="None" AllowsTransparency="True" Background="Transparent"
+        Topmost="True" ShowInTaskbar="False" ShowActivated="False" Focusable="False" ResizeMode="NoResize"
+        Width="520" Height="140" UseLayoutRounding="True">
+    <i:IslandView x:Name="Island"/>
+</Window>
