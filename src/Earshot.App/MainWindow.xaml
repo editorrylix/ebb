@@ -1,0 +1,830 @@
+<Window x:Class="Earshot.App.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:c="clr-namespace:Earshot.App.Controls"
+        xmlns:vm="clr-namespace:Earshot.App.ViewModels"
+        Title="Earshot" Width="1080" Height="720" MinWidth="940" MinHeight="620"
+        WindowStartupLocation="CenterScreen" WindowStyle="None" ResizeMode="CanResize"
+        Background="{StaticResource Window}" FontFamily="{StaticResource Font.Text}" FontSize="13"
+        Foreground="{StaticResource Text}" UseLayoutRounding="True" SnapsToDevicePixels="True"
+        TextOptions.TextFormattingMode="Ideal" TextOptions.TextRenderingMode="ClearType"
+        Icon="pack://application:,,,/Earshot;component/Assets/earshot.ico">
+
+    <WindowChrome.WindowChrome>
+        <WindowChrome CaptionHeight="44" ResizeBorderThickness="6" CornerRadius="0" GlassFrameThickness="0" UseAeroCaptionButtons="False"/>
+    </WindowChrome.WindowChrome>
+
+    <Window.Resources>
+        <!-- A row inside a settings card: title, description, control on the right. -->
+        <Style x:Key="RowTitle" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Foreground" Value="{StaticResource Text}"/>
+        </Style>
+        <Style x:Key="RowText" TargetType="TextBlock" BasedOn="{StaticResource Secondary}">
+            <Setter Property="Margin" Value="0,2,0,0"/>
+        </Style>
+        <Style x:Key="BadgeText" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="11"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+        </Style>
+        <Style x:Key="PageScroll" TargetType="ScrollViewer">
+            <Setter Property="HorizontalScrollBarVisibility" Value="Disabled"/>
+            <Setter Property="VerticalScrollBarVisibility" Value="Auto"/>
+            <Setter Property="Focusable" Value="False"/>
+        </Style>
+        <Style x:Key="PageBody" TargetType="StackPanel">
+            <Setter Property="MaxWidth" Value="920"/>
+            <Setter Property="Margin" Value="44,6,44,40"/>
+        </Style>
+        <Style x:Key="Tile" TargetType="Border">
+            <Setter Property="Width" Value="36"/>
+            <Setter Property="Height" Value="36"/>
+            <Setter Property="CornerRadius" Value="10"/>
+            <Setter Property="Background" Value="{StaticResource SurfaceSunken}"/>
+            <Setter Property="BorderBrush" Value="{StaticResource Border}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+        </Style>
+        <Style x:Key="TileText" TargetType="TextBlock">
+            <Setter Property="FontFamily" Value="{StaticResource Font.Display}"/>
+            <Setter Property="FontSize" Value="15"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Foreground" Value="{StaticResource Text2}"/>
+            <Setter Property="HorizontalAlignment" Value="Center"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+        </Style>
+        <Style x:Key="PresetCard" TargetType="Border" BasedOn="{StaticResource Card}">
+            <Setter Property="Margin" Value="0,0,14,14"/>
+            <Setter Property="Padding" Value="18,16"/>
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="BorderBrush" Value="{StaticResource BorderStrong}"/>
+                </Trigger>
+                <DataTrigger Binding="{Binding IsActive}" Value="True">
+                    <Setter Property="BorderBrush" Value="{StaticResource AccentBorder}"/>
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+        <Style x:Key="StatusDot" TargetType="Ellipse">
+            <Setter Property="Width" Value="8"/>
+            <Setter Property="Height" Value="8"/>
+            <Setter Property="Fill" Value="{StaticResource Text3}"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding StatusKey}" Value="live">
+                    <Setter Property="Fill" Value="{StaticResource Success}"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding StatusKey}" Value="paused">
+                    <Setter Property="Fill" Value="{StaticResource Footstep}"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding StatusKey}" Value="error">
+                    <Setter Property="Fill" Value="{StaticResource Danger}"/>
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+    </Window.Resources>
+
+    <Grid x:Name="Root">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="236"/>
+            <ColumnDefinition Width="*"/>
+        </Grid.ColumnDefinitions>
+
+        <!-- ================================================================ Sidebar -->
+        <Border Background="{StaticResource Sidebar}" BorderBrush="{StaticResource Border}" BorderThickness="0,0,1,0">
+            <DockPanel Margin="14,0,14,14">
+                <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="8,18,0,26">
+                    <Border Width="28" Height="28" CornerRadius="8" Background="#1D1C1A">
+                        <Canvas Width="28" Height="28">
+                            <Ellipse Canvas.Left="7.6" Canvas.Top="12.2" Width="3.6" Height="3.6" Fill="#F4EFE6"/>
+                            <Path Data="M 13.2,10.2 A 5,5 0 0 1 13.2,17.8" Stroke="#F4EFE6" StrokeThickness="1.7" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+                            <Path Data="M 16.2,7.6 A 8.5,8.5 0 0 1 16.2,20.4" Stroke="#B3F4EFE6" StrokeThickness="1.7" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+                            <Path Data="M 19.2,5 A 12,12 0 0 1 19.2,23" Stroke="#66F4EFE6" StrokeThickness="1.7" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+                        </Canvas>
+                    </Border>
+                    <TextBlock Text="Earshot" FontFamily="{StaticResource Font.Serif}" FontSize="25" Margin="10,-3,0,0" VerticalAlignment="Center"/>
+                </StackPanel>
+
+                <!-- Status card -->
+                <Border DockPanel.Dock="Bottom" Style="{StaticResource Card}" Padding="14,12" CornerRadius="12">
+                    <StackPanel>
+                        <StackPanel Orientation="Horizontal">
+                            <Grid Width="8" Height="8" VerticalAlignment="Center">
+                                <Ellipse x:Name="LiveHalo" Width="8" Height="8" Fill="{StaticResource Success}" RenderTransformOrigin="0.5,0.5">
+                                    <Ellipse.RenderTransform>
+                                        <ScaleTransform/>
+                                    </Ellipse.RenderTransform>
+                                </Ellipse>
+                                <Ellipse Style="{StaticResource StatusDot}"/>
+                            </Grid>
+                            <TextBlock Text="{Binding StatusShort}" FontWeight="SemiBold" Margin="9,0,0,0"/>
+                        </StackPanel>
+                        <TextBlock Text="{Binding StatusLine}" Style="{StaticResource Tertiary}" Margin="17,2,0,0" TextTrimming="CharacterEllipsis"/>
+                        <Rectangle Style="{StaticResource Divider}" Margin="0,12,0,10"/>
+                        <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding IsEnabled}" WindowChrome.IsHitTestVisibleInChrome="True">
+                            <TextBlock Text="Lower music" FontSize="12.5"/>
+                        </CheckBox>
+                        <TextBlock Style="{StaticResource Tertiary}" Margin="0,6,0,0">
+                            <Run Text="{Binding Hotkey, Mode=OneWay}"/><Run Text=" to toggle"/>
+                        </TextBlock>
+                    </StackPanel>
+                </Border>
+
+                <StackPanel>
+                    <RadioButton Style="{StaticResource NavItem}" Tag="&#xE80F;" Content="Home" GroupName="Nav"
+                                 IsChecked="{Binding Page, Converter={StaticResource EqualsToBool}, ConverterParameter=Home}"
+                                 Command="{Binding NavigateCommand}" CommandParameter="Home"/>
+                    <RadioButton Style="{StaticResource NavItem}" Tag="&#xE7FC;" Content="Games" GroupName="Nav"
+                                 IsChecked="{Binding Page, Converter={StaticResource EqualsToBool}, ConverterParameter=Games}"
+                                 Command="{Binding NavigateCommand}" CommandParameter="Games"/>
+                    <RadioButton Style="{StaticResource NavItem}" Tag="&#xE9E9;" Content="Presets" GroupName="Nav"
+                                 IsChecked="{Binding Page, Converter={StaticResource EqualsToBool}, ConverterParameter=Presets}"
+                                 Command="{Binding NavigateCommand}" CommandParameter="Presets"/>
+                    <RadioButton Style="{StaticResource NavItem}" Tag="&#xE8D6;" Content="Music apps" GroupName="Nav"
+                                 IsChecked="{Binding Page, Converter={StaticResource EqualsToBool}, ConverterParameter=Music}"
+                                 Command="{Binding NavigateCommand}" CommandParameter="Music"/>
+                    <RadioButton Style="{StaticResource NavItem}" Tag="&#xE713;" Content="Settings" GroupName="Nav"
+                                 IsChecked="{Binding Page, Converter={StaticResource EqualsToBool}, ConverterParameter=Settings}"
+                                 Command="{Binding NavigateCommand}" CommandParameter="Settings"/>
+                </StackPanel>
+            </DockPanel>
+        </Border>
+
+        <!-- ================================================================ Content -->
+        <Grid Grid.Column="1">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="44"/>
+                <RowDefinition Height="*"/>
+            </Grid.RowDefinitions>
+
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top" WindowChrome.IsHitTestVisibleInChrome="True">
+                <Button Style="{StaticResource CaptionButton}" Content="&#xE921;" Click="Minimize_Click" ToolTip="Minimize"/>
+                <Button x:Name="MaxButton" Style="{StaticResource CaptionButton}" Content="&#xE922;" Click="Maximize_Click" ToolTip="Maximize"/>
+                <Button Style="{StaticResource CloseCaptionButton}" Content="&#xE8BB;" Click="Close_Click" ToolTip="Close"/>
+            </StackPanel>
+
+            <!-- ============================================================ Home -->
+            <ScrollViewer Grid.Row="1" Style="{StaticResource PageScroll}"
+                          Visibility="{Binding Page, Converter={StaticResource EqualsToVisibility}, ConverterParameter=Home}">
+                <StackPanel Style="{StaticResource PageBody}">
+                    <TextBlock Text="{Binding Greeting}" Style="{StaticResource Overline}"/>
+                    <TextBlock Text="{Binding Title}" Style="{StaticResource PageTitle}" Margin="0,2,0,0"/>
+                    <TextBlock Text="{Binding Subtitle}" Style="{StaticResource PageSubtitle}"/>
+
+                    <!-- Live mix -->
+                    <Border Style="{StaticResource Card}" Margin="0,26,0,0" Padding="22,18,22,16">
+                        <StackPanel>
+                            <DockPanel>
+                                <ItemsControl DockPanel.Dock="Right" ItemsSource="{Binding CueStats}" VerticalAlignment="Center">
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate><StackPanel Orientation="Horizontal"/></ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <StackPanel Orientation="Horizontal" Margin="16,0,0,0">
+                                                <Ellipse Width="7" Height="7" Fill="{Binding Brush}" VerticalAlignment="Center"/>
+                                                <TextBlock Text="{Binding Title}" Style="{StaticResource Secondary}" Margin="6,0,0,0"/>
+                                                <TextBlock Text="{Binding Count}" Style="{StaticResource Tertiary}" Margin="5,0,0,0" VerticalAlignment="Center"/>
+                                            </StackPanel>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                                <StackPanel>
+                                    <TextBlock Text="Live mix" Style="{StaticResource SectionTitle}"/>
+                                    <TextBlock Text="Music volume over the last 12 seconds" Style="{StaticResource Tertiary}" Margin="0,2,0,0"/>
+                                </StackPanel>
+                            </DockPanel>
+                            <c:TimelineGraph x:Name="Graph" Height="176" Margin="0,18,0,0"/>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Three quick facts -->
+                    <Grid Margin="0,14,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="14"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="14"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+
+                        <Border Style="{StaticResource Card}">
+                            <StackPanel>
+                                <TextBlock Text="Music volume" Style="{StaticResource Overline}"/>
+                                <TextBlock Text="{Binding MusicVolumeText}" Style="{StaticResource BigNumber}" Margin="0,6,0,0"/>
+                                <Grid Height="4" Margin="0,10,0,0">
+                                    <Border CornerRadius="2" Background="{StaticResource Track}"/>
+                                    <Border CornerRadius="2" Background="{StaticResource Accent}" RenderTransformOrigin="0,0.5">
+                                        <Border.RenderTransform>
+                                            <ScaleTransform ScaleX="{Binding MusicGain}"/>
+                                        </Border.RenderTransform>
+                                    </Border>
+                                </Grid>
+                                <TextBlock Text="{Binding DuckText}" Style="{StaticResource Secondary}" Margin="0,8,0,0"/>
+                            </StackPanel>
+                        </Border>
+
+                        <Border Grid.Column="2" Style="{StaticResource Card}">
+                            <StackPanel>
+                                <TextBlock Text="Preset" Style="{StaticResource Overline}"/>
+                                <ComboBox Style="{StaticResource PresetCombo}" Margin="0,8,0,0" HorizontalAlignment="Stretch"
+                                          ItemsSource="{Binding Presets}" SelectedItem="{Binding CurrentPreset}"/>
+                                <TextBlock Text="{Binding PresetContext}" Style="{StaticResource Tertiary}" Margin="0,8,0,0"/>
+                                <StackPanel Orientation="Horizontal" Margin="-8,6,0,-6">
+                                    <Button Style="{StaticResource LinkButton}" Content="Preview" Command="{Binding PreviewPresetCommand}" CommandParameter="{Binding CurrentPreset}"/>
+                                    <Button Style="{StaticResource LinkButton}" Content="Customize" Command="{Binding CustomizePresetCommand}" CommandParameter="{Binding CurrentPreset}"/>
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+
+                        <Border Grid.Column="4" Style="{StaticResource Card}">
+                            <StackPanel>
+                                <TextBlock Text="Music apps" Style="{StaticResource Overline}"/>
+                                <TextBlock Text="{Binding MusicAppsText}" FontFamily="{StaticResource Font.Display}" FontSize="22" FontWeight="SemiBold"
+                                           Margin="0,8,0,0" TextTrimming="CharacterEllipsis"/>
+                                <TextBlock Text="{Binding MusicAppsDetail}" Style="{StaticResource Secondary}" Margin="0,6,0,0"/>
+                                <Button Style="{StaticResource LinkButton}" Content="Manage" HorizontalAlignment="Left" Margin="-8,6,0,-6"
+                                        Command="{Binding NavigateCommand}" CommandParameter="Music"/>
+                            </StackPanel>
+                        </Border>
+                    </Grid>
+
+                    <!-- Recent sounds -->
+                    <Border Style="{StaticResource Card}" Margin="0,14,0,0" Padding="22,18">
+                        <StackPanel>
+                            <TextBlock Text="Recent sounds" Style="{StaticResource SectionTitle}"/>
+                            <TextBlock Text="What Earshot heard in your game, and what it did about it" Style="{StaticResource Tertiary}" Margin="0,2,0,8"/>
+                            <ItemsControl ItemsSource="{Binding RecentCues}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Grid Margin="0,9,0,0">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto"/>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                                <ColumnDefinition Width="44"/>
+                                            </Grid.ColumnDefinitions>
+                                            <Border Width="26" Height="26" CornerRadius="8" Background="{StaticResource SurfaceSunken}">
+                                                <Ellipse Width="8" Height="8" Fill="{Binding Brush}"/>
+                                            </Border>
+                                            <TextBlock Grid.Column="1" Text="{Binding Title}" FontWeight="SemiBold" Margin="12,0,0,0" VerticalAlignment="Center"/>
+                                            <TextBlock Grid.Column="2" Text="{Binding Outcome}" Style="{StaticResource Secondary}" VerticalAlignment="Center"/>
+                                            <TextBlock Grid.Column="3" Text="{Binding Ago}" Style="{StaticResource Tertiary}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                        </Grid>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <TextBlock Text="Nothing yet. Footsteps, voices and other sounds Earshot hears in your game will show up here."
+                                       Style="{StaticResource Secondary}" Margin="0,10,0,4"
+                                       Visibility="{Binding HasRecentCues, Converter={StaticResource InverseBoolToVisibility}}"/>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+
+            <!-- ============================================================ Games -->
+            <ScrollViewer Grid.Row="1" Style="{StaticResource PageScroll}"
+                          Visibility="{Binding Page, Converter={StaticResource EqualsToVisibility}, ConverterParameter=Games}">
+                <StackPanel Style="{StaticResource PageBody}">
+                    <TextBlock Text="Games" Style="{StaticResource PageTitle}"/>
+                    <TextBlock Text="Earshot recognises these games and picks a preset for each. It starts listening the moment one launches."
+                               Style="{StaticResource PageSubtitle}"/>
+
+                    <Border Style="{StaticResource Card}" Margin="0,24,0,0" Padding="20,6">
+                        <StackPanel>
+                            <DockPanel Margin="0,12">
+                                <ComboBox DockPanel.Dock="Right" Style="{StaticResource PresetCombo}" Width="190"
+                                          ItemsSource="{Binding Presets}" SelectedItem="{Binding DefaultPreset}"/>
+                                <StackPanel Margin="0,0,20,0">
+                                    <TextBlock Text="Preset for new games" Style="{StaticResource RowTitle}"/>
+                                    <TextBlock Text="Used for games you add yourself." Style="{StaticResource RowText}"/>
+                                </StackPanel>
+                            </DockPanel>
+                            <Rectangle Style="{StaticResource Divider}"/>
+                            <DockPanel Margin="0,12">
+                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                    <ComboBox Style="{StaticResource PresetCombo}" Width="190" Margin="0,0,16,0"
+                                              ItemsSource="{Binding Presets}" SelectedItem="{Binding ForcedPreset}"
+                                              Visibility="{Binding UseOnePreset, Converter={StaticResource BoolToVisibility}}"/>
+                                    <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding UseOnePreset}" VerticalAlignment="Center"/>
+                                </StackPanel>
+                                <StackPanel Margin="0,0,20,0">
+                                    <TextBlock Text="Use one preset for everything" Style="{StaticResource RowTitle}"/>
+                                    <TextBlock Text="Ignore the per-game presets below." Style="{StaticResource RowText}"/>
+                                </StackPanel>
+                            </DockPanel>
+                        </StackPanel>
+                    </Border>
+
+                    <DockPanel Margin="0,26,0,12">
+                        <Button DockPanel.Dock="Right" Style="{StaticResource DarkButton}" Command="{Binding OpenPickerCommand}" CommandParameter="game" AutomationProperties.Name="Add game">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="&#xE710;" FontFamily="{StaticResource Font.Icons}" FontSize="11" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                <TextBlock Text="Add game"/>
+                            </StackPanel>
+                        </Button>
+                        <Grid HorizontalAlignment="Left" Width="280">
+                            <TextBox Text="{Binding GameSearch, UpdateSourceTrigger=PropertyChanged}" Tag="Search your games" AutomationProperties.Name="Search games" Padding="32,0,10,0"/>
+                            <TextBlock Text="&#xE721;" FontFamily="{StaticResource Font.Icons}" FontSize="12" Foreground="{StaticResource Text3}"
+                                       VerticalAlignment="Center" Margin="12,0,0,0" IsHitTestVisible="False"/>
+                        </Grid>
+                    </DockPanel>
+
+                    <Border Style="{StaticResource Card}" Padding="0,6">
+                        <ItemsControl ItemsSource="{Binding GamesView}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate DataType="{x:Type vm:GameViewModel}">
+                                    <StackPanel>
+                                        <Rectangle x:Name="Sep" Style="{StaticResource Divider}" Margin="20,0"/>
+                                        <Grid Margin="20,10">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto"/>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                                <ColumnDefinition Width="34"/>
+                                            </Grid.ColumnDefinitions>
+                                            <Border Style="{StaticResource Tile}">
+                                                <TextBlock Text="{Binding Initial}" Style="{StaticResource TileText}"/>
+                                            </Border>
+                                            <StackPanel Grid.Column="1" Margin="14,0,12,0" VerticalAlignment="Center">
+                                                <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                                                <TextBlock Text="{Binding ExecutableText}" Style="{StaticResource Tertiary}" Margin="0,1,0,0" TextTrimming="CharacterEllipsis"/>
+                                            </StackPanel>
+                                            <Grid Grid.Column="2" Margin="0,0,14,0">
+                                                <Border Style="{StaticResource Badge}" Background="{StaticResource SuccessSoft}"
+                                                        Visibility="{Binding IsRunning, Converter={StaticResource BoolToVisibility}}">
+                                                    <TextBlock Text="Running" Style="{StaticResource BadgeText}" Foreground="{StaticResource Success}"/>
+                                                </Border>
+                                                <Border Style="{StaticResource Badge}" Background="{StaticResource AccentSoft}"
+                                                        Visibility="{Binding IsActive, Converter={StaticResource BoolToVisibility}}">
+                                                    <TextBlock Text="Listening" Style="{StaticResource BadgeText}" Foreground="{StaticResource Accent}"/>
+                                                </Border>
+                                            </Grid>
+                                            <ComboBox Grid.Column="3" Style="{StaticResource PresetCombo}" Width="170" Margin="0,0,18,0"
+                                                      ItemsSource="{Binding DataContext.Presets, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                      SelectedItem="{Binding Preset}" IsEnabled="{Binding Enabled}"/>
+                                            <CheckBox Grid.Column="4" Style="{StaticResource Switch}" IsChecked="{Binding Enabled}" VerticalAlignment="Center"
+                                                      ToolTip="Listen when this game runs"/>
+                                            <Button Grid.Column="5" Style="{StaticResource IconButton}" Content="&#xE74D;" AutomationProperties.Name="Remove" HorizontalAlignment="Right"
+                                                    ToolTip="Remove" Visibility="{Binding IsCustom, Converter={StaticResource BoolToVisibility}}"
+                                                    Command="{Binding DataContext.RemoveGameCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                    CommandParameter="{Binding}"/>
+                                        </Grid>
+                                    </StackPanel>
+                                    <DataTemplate.Triggers>
+                                        <DataTrigger Binding="{Binding RelativeSource={RelativeSource PreviousData}}" Value="{x:Null}">
+                                            <Setter TargetName="Sep" Property="Visibility" Value="Collapsed"/>
+                                        </DataTrigger>
+                                    </DataTemplate.Triggers>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </Border>
+                    <TextBlock Style="{StaticResource Tertiary}" Margin="2,12,0,0" TextWrapping="Wrap"
+                               Text="Don't see your game? Start it, then use Add game. Earshot only ever listens to the game itself, never your microphone or other apps."/>
+                </StackPanel>
+            </ScrollViewer>
+
+            <!-- ============================================================ Presets -->
+            <ScrollViewer Grid.Row="1" Style="{StaticResource PageScroll}"
+                          Visibility="{Binding Page, Converter={StaticResource EqualsToVisibility}, ConverterParameter=Presets}">
+                <StackPanel Style="{StaticResource PageBody}">
+                    <DockPanel>
+                        <Button DockPanel.Dock="Right" Style="{StaticResource Button}" VerticalAlignment="Bottom" Margin="0,0,0,4"
+                                Command="{Binding NewPresetCommand}" AutomationProperties.Name="New preset">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="&#xE710;" FontFamily="{StaticResource Font.Icons}" FontSize="11" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                <TextBlock Text="New preset"/>
+                            </StackPanel>
+                        </Button>
+                        <StackPanel>
+                            <TextBlock Text="Presets" Style="{StaticResource PageTitle}"/>
+                            <TextBlock Text="Each preset is a complete listening style, ready to use. Preview one to hear how it moves your music."
+                                       Style="{StaticResource PageSubtitle}" Margin="0,4,24,0"/>
+                        </StackPanel>
+                    </DockPanel>
+
+                    <ItemsControl ItemsSource="{Binding Presets}" Margin="0,24,-14,0">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate><UniformGrid Columns="3"/></ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate DataType="{x:Type vm:PresetViewModel}">
+                                <Border Style="{StaticResource PresetCard}">
+                                    <StackPanel>
+                                        <DockPanel>
+                                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                                <Border Style="{StaticResource Badge}" Background="{StaticResource AccentSoft}" Margin="6,0,0,0"
+                                                        Visibility="{Binding IsActive, Converter={StaticResource BoolToVisibility}}">
+                                                    <TextBlock Text="In use" Style="{StaticResource BadgeText}" Foreground="{StaticResource Accent}"/>
+                                                </Border>
+                                                <Border Style="{StaticResource Badge}" Margin="6,0,0,0"
+                                                        Visibility="{Binding IsCustomized, Converter={StaticResource BoolToVisibility}}">
+                                                    <TextBlock Text="Edited" Style="{StaticResource BadgeText}" Foreground="{StaticResource Text2}"/>
+                                                </Border>
+                                                <Border Style="{StaticResource Badge}" Margin="6,0,0,0"
+                                                        Visibility="{Binding IsCustom, Converter={StaticResource BoolToVisibility}}">
+                                                    <TextBlock Text="Yours" Style="{StaticResource BadgeText}" Foreground="{StaticResource Text2}"/>
+                                                </Border>
+                                            </StackPanel>
+                                            <TextBlock Text="{Binding Name}" Style="{StaticResource SectionTitle}" FontSize="15" TextTrimming="CharacterEllipsis"/>
+                                        </DockPanel>
+                                        <TextBlock Text="{Binding Description}" Style="{StaticResource Secondary}" Height="36" Margin="0,4,0,0"
+                                                   LineStackingStrategy="BlockLineHeight" TextTrimming="WordEllipsis"/>
+                                        <Border Background="{StaticResource SurfaceSunken}" CornerRadius="9" Margin="0,12,0,0" Padding="8,6">
+                                            <c:PresetCurve Height="46" Depth="{Binding MaxDuckDb}" Attack="{Binding AttackMs}"
+                                                           Hold="{Binding HoldMs}" Release="{Binding ReleaseMs}"/>
+                                        </Border>
+                                        <ItemsControl ItemsSource="{Binding Weights}" Margin="0,12,0,0" Focusable="False">
+                                            <ItemsControl.ItemsPanel>
+                                                <ItemsPanelTemplate><UniformGrid Columns="4"/></ItemsPanelTemplate>
+                                            </ItemsControl.ItemsPanel>
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <StackPanel Margin="0,0,8,0">
+                                                        <TextBlock Text="{Binding Label}" FontSize="10.5" Foreground="{StaticResource Text3}"/>
+                                                        <Grid Height="4" Margin="0,4,0,0">
+                                                            <Border CornerRadius="2" Background="{StaticResource Track}"/>
+                                                            <Border CornerRadius="2" Background="{Binding Brush}" RenderTransformOrigin="0,0.5">
+                                                                <Border.RenderTransform>
+                                                                    <ScaleTransform ScaleX="{Binding Value}"/>
+                                                                </Border.RenderTransform>
+                                                            </Border>
+                                                        </Grid>
+                                                    </StackPanel>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                        <Rectangle Style="{StaticResource Divider}" Margin="0,14,0,8"/>
+                                        <DockPanel>
+                                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="0,0,-8,0">
+                                                <Button Style="{StaticResource LinkButton}" Content="Preview"
+                                                        Command="{Binding DataContext.PreviewPresetCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                        CommandParameter="{Binding}"/>
+                                                <Button Style="{StaticResource LinkButton}" Content="Customize"
+                                                        Command="{Binding DataContext.CustomizePresetCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                        CommandParameter="{Binding}"/>
+                                            </StackPanel>
+                                            <TextBlock Text="{Binding UsedByShort}" Style="{StaticResource Tertiary}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip="{Binding UsedByText}"/>
+                                        </DockPanel>
+                                    </StackPanel>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </ScrollViewer>
+
+            <!-- ============================================================ Music apps -->
+            <ScrollViewer Grid.Row="1" Style="{StaticResource PageScroll}"
+                          Visibility="{Binding Page, Converter={StaticResource EqualsToVisibility}, ConverterParameter=Music}">
+                <StackPanel Style="{StaticResource PageBody}">
+                    <DockPanel>
+                        <Button DockPanel.Dock="Right" Style="{StaticResource DarkButton}" VerticalAlignment="Bottom" Margin="0,0,0,4"
+                                Command="{Binding OpenPickerCommand}" CommandParameter="music" AutomationProperties.Name="Add app">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="&#xE710;" FontFamily="{StaticResource Font.Icons}" FontSize="11" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                <TextBlock Text="Add app"/>
+                            </StackPanel>
+                        </Button>
+                        <StackPanel>
+                            <TextBlock Text="Music apps" Style="{StaticResource PageTitle}"/>
+                            <TextBlock Text="Earshot lowers only these apps. Your game and voice chat always stay exactly as loud as you set them."
+                                       Style="{StaticResource PageSubtitle}" Margin="0,4,24,0"/>
+                        </StackPanel>
+                    </DockPanel>
+
+                    <Border Style="{StaticResource Card}" Padding="0,6" Margin="0,24,0,0">
+                        <ItemsControl ItemsSource="{Binding MusicSources}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate DataType="{x:Type vm:MusicSourceViewModel}">
+                                    <StackPanel>
+                                        <Rectangle x:Name="Sep" Style="{StaticResource Divider}" Margin="20,0"/>
+                                        <Grid Margin="20,10">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto"/>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                                <ColumnDefinition Width="34"/>
+                                            </Grid.ColumnDefinitions>
+                                            <Border Style="{StaticResource Tile}">
+                                                <TextBlock Text="{Binding Initial}" Style="{StaticResource TileText}"/>
+                                            </Border>
+                                            <StackPanel Grid.Column="1" Margin="14,0,12,0" VerticalAlignment="Center">
+                                                <TextBlock Text="{Binding Name}" FontWeight="SemiBold"/>
+                                                <TextBlock Style="{StaticResource Tertiary}" Margin="0,1,0,0">
+                                                    <Run Text="{Binding ProcessName, Mode=OneWay}"/><Run Text=".exe"/>
+                                                </TextBlock>
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="2" Orientation="Horizontal" Margin="0,0,18,0"
+                                                        Visibility="{Binding IsActive, Converter={StaticResource BoolToVisibility}}">
+                                                <StackPanel Width="120" VerticalAlignment="Center" Margin="0,0,14,0">
+                                                    <Grid Height="4">
+                                                        <Border CornerRadius="2" Background="{StaticResource Track}"/>
+                                                        <Border CornerRadius="2" Background="{StaticResource Accent}" RenderTransformOrigin="0,0.5">
+                                                            <Border.RenderTransform>
+                                                                <ScaleTransform ScaleX="{Binding Current}"/>
+                                                            </Border.RenderTransform>
+                                                        </Border>
+                                                    </Grid>
+                                                    <TextBlock Text="{Binding VolumeText}" Style="{StaticResource Tertiary}" Margin="0,4,0,0"/>
+                                                </StackPanel>
+                                                <Border Style="{StaticResource Badge}" Background="{StaticResource SuccessSoft}">
+                                                    <TextBlock Text="Playing" Style="{StaticResource BadgeText}" Foreground="{StaticResource Success}"/>
+                                                </Border>
+                                            </StackPanel>
+                                            <CheckBox Grid.Column="3" Style="{StaticResource Switch}" IsChecked="{Binding Enabled}" VerticalAlignment="Center"/>
+                                            <Button Grid.Column="4" Style="{StaticResource IconButton}" Content="&#xE74D;" AutomationProperties.Name="Remove" HorizontalAlignment="Right" ToolTip="Remove"
+                                                    Command="{Binding DataContext.RemoveMusicSourceCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                    CommandParameter="{Binding}"/>
+                                        </Grid>
+                                    </StackPanel>
+                                    <DataTemplate.Triggers>
+                                        <DataTrigger Binding="{Binding RelativeSource={RelativeSource PreviousData}}" Value="{x:Null}">
+                                            <Setter TargetName="Sep" Property="Visibility" Value="Collapsed"/>
+                                        </DataTrigger>
+                                    </DataTemplate.Triggers>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </Border>
+                    <TextBlock Style="{StaticResource Tertiary}" Margin="2,12,0,0" TextWrapping="Wrap"
+                               Text="Browsers start switched off so videos and calls in them are never lowered. Switch one on if that's where you play music."/>
+                </StackPanel>
+            </ScrollViewer>
+
+            <!-- ============================================================ Settings -->
+            <ScrollViewer Grid.Row="1" Style="{StaticResource PageScroll}"
+                          Visibility="{Binding Page, Converter={StaticResource EqualsToVisibility}, ConverterParameter=Settings}">
+                <StackPanel Style="{StaticResource PageBody}">
+                    <TextBlock Text="Settings" Style="{StaticResource PageTitle}"/>
+                    <TextBlock Text="Earshot works out of the box. These are here if you want them." Style="{StaticResource PageSubtitle}"/>
+
+                    <TextBlock Text="General" Style="{StaticResource Overline}" Margin="2,26,0,8"/>
+                    <Border Style="{StaticResource Card}" Padding="20,4">
+                        <StackPanel>
+                            <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding LaunchAtStartup}" Margin="0,12">
+                                <StackPanel>
+                                    <TextBlock Text="Start with Windows" Style="{StaticResource RowTitle}"/>
+                                    <TextBlock Text="Earshot opens quietly in the tray when you sign in." Style="{StaticResource RowText}"/>
+                                </StackPanel>
+                            </CheckBox>
+                            <Rectangle Style="{StaticResource Divider}"/>
+                            <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding StartMinimized}" Margin="0,12">
+                                <StackPanel>
+                                    <TextBlock Text="Open in the tray" Style="{StaticResource RowTitle}"/>
+                                    <TextBlock Text="Skip this window when Earshot starts." Style="{StaticResource RowText}"/>
+                                </StackPanel>
+                            </CheckBox>
+                            <Rectangle Style="{StaticResource Divider}"/>
+                            <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding MinimizeToTrayOnClose}" Margin="0,12">
+                                <StackPanel>
+                                    <TextBlock Text="Keep running when closed" Style="{StaticResource RowTitle}"/>
+                                    <TextBlock Text="Closing the window leaves Earshot managing your music from the tray." Style="{StaticResource RowText}"/>
+                                </StackPanel>
+                            </CheckBox>
+                            <Rectangle Style="{StaticResource Divider}"/>
+                            <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding ShowIndicator}" Margin="0,12">
+                                <StackPanel>
+                                    <TextBlock Text="Show the floating indicator" Style="{StaticResource RowTitle}"/>
+                                    <TextBlock Text="A small pill at the bottom of the screen while Earshot listens to a game." Style="{StaticResource RowText}"/>
+                                </StackPanel>
+                            </CheckBox>
+                        </StackPanel>
+                    </Border>
+
+                    <TextBlock Text="Listening" Style="{StaticResource Overline}" Margin="2,26,0,8"/>
+                    <Border Style="{StaticResource Card}" Padding="20,18,20,4">
+                        <StackPanel>
+                            <c:SettingSlider Label="Sensitivity" Minimum="0" Maximum="1" Step="0.05" Format="{}{0:P0}"
+                                             Value="{Binding Sensitivity}"
+                                             Description="Higher catches fainter sounds, like distant footsteps. Every preset follows this."/>
+                            <c:SettingSlider Label="Ducking strength" Minimum="0.25" Maximum="1.5" Step="0.05" Format="{}{0:P0}"
+                                             Value="{Binding DuckStrength}"
+                                             Description="Scales how far every preset lowers your music. 100% is the preset as designed."/>
+                        </StackPanel>
+                    </Border>
+
+                    <TextBlock Text="Shortcut" Style="{StaticResource Overline}" Margin="2,26,0,8"/>
+                    <Border Style="{StaticResource Card}" Padding="20,16">
+                        <StackPanel>
+                            <DockPanel>
+                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                    <TextBox Text="{Binding HotkeyText, UpdateSourceTrigger=PropertyChanged}" Width="150" Tag="Ctrl+Alt+M"/>
+                                    <Button Style="{StaticResource Button}" Content="Save" Margin="8,0,0,0" Command="{Binding ApplyHotkeyCommand}"/>
+                                </StackPanel>
+                                <StackPanel Margin="0,0,20,0">
+                                    <TextBlock Text="Pause and resume" Style="{StaticResource RowTitle}"/>
+                                    <TextBlock Text="Works anywhere, even in a game." Style="{StaticResource RowText}"/>
+                                </StackPanel>
+                            </DockPanel>
+                            <TextBlock Text="{Binding HotkeyMessage}" Margin="0,8,0,0" Foreground="{StaticResource Accent}">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock" BasedOn="{StaticResource Secondary}">
+                                        <Style.Triggers>
+                                            <Trigger Property="Text" Value="">
+                                                <Setter Property="Visibility" Value="Collapsed"/>
+                                            </Trigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                        </StackPanel>
+                    </Border>
+
+                    <TextBlock Text="Advanced" Style="{StaticResource Overline}" Margin="2,26,0,8"/>
+                    <Border Style="{StaticResource Card}" Padding="20,4">
+                        <StackPanel>
+                            <DockPanel Margin="0,12">
+                                <Button DockPanel.Dock="Right" Command="{Binding ToggleRecordingCommand}">
+                                    <Button.Style>
+                                        <Style TargetType="Button" BasedOn="{StaticResource Button}">
+                                            <Setter Property="Content" Value="Start recording"/>
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding IsRecording}" Value="True">
+                                                    <Setter Property="Content" Value="Stop recording"/>
+                                                    <Setter Property="Foreground" Value="{StaticResource Danger}"/>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Button.Style>
+                                </Button>
+                                <StackPanel Margin="0,0,20,0">
+                                    <TextBlock Text="Record game audio" Style="{StaticResource RowTitle}"/>
+                                    <TextBlock Text="Saves exactly what Earshot hears to a WAV file, handy for reporting a missed sound." Style="{StaticResource RowText}"/>
+                                </StackPanel>
+                            </DockPanel>
+                            <Rectangle Style="{StaticResource Divider}"/>
+                            <DockPanel Margin="0,12">
+                                <Button DockPanel.Dock="Right" Style="{StaticResource Button}" Content="Open folder" Command="{Binding OpenDataFolderCommand}"/>
+                                <StackPanel Margin="0,0,20,0">
+                                    <TextBlock Text="Settings and recordings" Style="{StaticResource RowTitle}"/>
+                                    <TextBlock Text="Everything Earshot keeps stays on this PC." Style="{StaticResource RowText}"/>
+                                </StackPanel>
+                            </DockPanel>
+                        </StackPanel>
+                    </Border>
+
+                    <TextBlock Style="{StaticResource Tertiary}" Margin="2,20,0,0">
+                        <Run Text="Earshot"/><Run Text=" "/><Run Text="{Binding Version, Mode=OneWay}"/><Run Text=" · Runs entirely on your PC"/>
+                    </TextBlock>
+                </StackPanel>
+            </ScrollViewer>
+        </Grid>
+
+        <!-- ================================================================ Preset editor drawer -->
+        <Grid Grid.ColumnSpan="2" Visibility="{Binding IsEditorOpen, Converter={StaticResource BoolToVisibility}}">
+            <Border Background="#261D1C1A" MouseDown="EditorBackdrop_MouseDown"/>
+            <Border x:Name="Drawer" Width="400" HorizontalAlignment="Right" Background="{StaticResource Surface}"
+                    BorderBrush="{StaticResource Border}" BorderThickness="1,0,0,0" Effect="{StaticResource PopupShadow}"
+                    DataContext="{Binding EditingPreset}">
+                <Border.RenderTransform>
+                    <TranslateTransform x:Name="DrawerShift"/>
+                </Border.RenderTransform>
+                <DockPanel>
+                    <Grid DockPanel.Dock="Top" Margin="26,22,14,0">
+                        <StackPanel Margin="0,0,40,0">
+                            <TextBlock Text="Customize preset" Style="{StaticResource Overline}"/>
+                            <TextBlock Text="{Binding Name}" FontFamily="{StaticResource Font.Serif}" FontSize="30" Margin="0,2,0,0" TextTrimming="CharacterEllipsis"
+                                       Visibility="{Binding IsBuiltIn, Converter={StaticResource BoolToVisibility}}"/>
+                            <TextBox Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" Margin="0,8,0,0" Tag="Preset name"
+                                     Visibility="{Binding IsCustom, Converter={StaticResource BoolToVisibility}}"/>
+                        </StackPanel>
+                        <Button Style="{StaticResource IconButton}" Content="&#xE8BB;" AutomationProperties.Name="Close editor" HorizontalAlignment="Right" VerticalAlignment="Top"
+                                Command="{Binding DataContext.CloseEditorCommand, RelativeSource={RelativeSource AncestorType=Window}}"/>
+                    </Grid>
+
+                    <Border DockPanel.Dock="Bottom" BorderBrush="{StaticResource Border}" BorderThickness="0,1,0,0" Padding="20,14">
+                        <DockPanel>
+                            <Button DockPanel.Dock="Right" Style="{StaticResource AccentButton}" Content="Done" MinWidth="80"
+                                    Command="{Binding DataContext.CloseEditorCommand, RelativeSource={RelativeSource AncestorType=Window}}"/>
+                            <Button DockPanel.Dock="Right" Style="{StaticResource Button}" Content="Preview" Margin="0,0,8,0"
+                                    Command="{Binding DataContext.PreviewPresetCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                    CommandParameter="{Binding}"/>
+                            <StackPanel Orientation="Horizontal">
+                                <Button Style="{StaticResource QuietButton}" Content="Reset to default" IsEnabled="{Binding IsCustomized}"
+                                        Visibility="{Binding IsBuiltIn, Converter={StaticResource BoolToVisibility}}"
+                                        Command="{Binding DataContext.ResetPresetCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                        CommandParameter="{Binding}"/>
+                                <Button Style="{StaticResource DangerLink}" Content="Delete"
+                                        Visibility="{Binding IsCustom, Converter={StaticResource BoolToVisibility}}"
+                                        Command="{Binding DataContext.DeletePresetCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                        CommandParameter="{Binding}"/>
+                                <Button Style="{StaticResource QuietButton}" Content="Duplicate"
+                                        Command="{Binding DataContext.NewPresetCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                        CommandParameter="{Binding}"/>
+                            </StackPanel>
+                        </DockPanel>
+                    </Border>
+
+                    <ScrollViewer Style="{StaticResource PageScroll}">
+                        <StackPanel Margin="26,12,26,24">
+                            <TextBlock Text="{Binding Description}" Style="{StaticResource Secondary}"/>
+                            <Border Background="{StaticResource SurfaceSunken}" CornerRadius="10" Padding="10,8" Margin="0,16,0,0">
+                                <StackPanel>
+                                    <c:PresetCurve Height="78" Depth="{Binding MaxDuckDb}" Attack="{Binding AttackMs}"
+                                                   Hold="{Binding HoldMs}" Release="{Binding ReleaseMs}"/>
+                                    <TextBlock Text="{Binding Summary}" Style="{StaticResource Tertiary}" Margin="2,6,0,0"/>
+                                </StackPanel>
+                            </Border>
+
+                            <TextBlock Text="What matters" Style="{StaticResource SectionTitle}" Margin="0,24,0,4"/>
+                            <TextBlock Text="How much each kind of sound should lower your music." Style="{StaticResource Tertiary}" Margin="0,0,0,14"/>
+                            <c:SettingSlider Label="Footsteps" Dot="{StaticResource Footstep}" Minimum="0" Maximum="1" Step="0.05" Format="{}{0:P0}" Value="{Binding Footstep}"/>
+                            <c:SettingSlider Label="Voices and comms" Dot="{StaticResource Voice}" Minimum="0" Maximum="1" Step="0.05" Format="{}{0:P0}" Value="{Binding Voice}"/>
+                            <c:SettingSlider Label="Reloads and abilities" Dot="{StaticResource Utility}" Minimum="0" Maximum="1" Step="0.05" Format="{}{0:P0}" Value="{Binding Utility}"/>
+                            <c:SettingSlider Label="Gunfire and explosions" Dot="{StaticResource Impact}" Minimum="0" Maximum="1" Step="0.05" Format="{}{0:P0}" Value="{Binding Impact}"/>
+
+                            <TextBlock Text="How the music moves" Style="{StaticResource SectionTitle}" Margin="0,14,0,4"/>
+                            <TextBlock Text="The shape drawn above." Style="{StaticResource Tertiary}" Margin="0,0,0,14"/>
+                            <c:SettingSlider Label="Depth" Minimum="3" Maximum="30" Step="1" Format="{}{0:0} dB" Value="{Binding MaxDuckDb}"
+                                             Description="How far the music drops for the most important sounds."/>
+                            <c:SettingSlider Label="Drop speed" Minimum="10" Maximum="300" Step="5" Format="{}{0:0} ms" Value="{Binding AttackMs}"/>
+                            <c:SettingSlider Label="Stay down for" Minimum="100" Maximum="3000" Step="50" Format="{}{0:0} ms" Value="{Binding HoldMs}"/>
+                            <c:SettingSlider Label="Return over" Minimum="300" Maximum="5000" Step="100" Format="{}{0:0} ms" Value="{Binding ReleaseMs}"/>
+                            <c:SettingSlider Label="Sensitivity adjustment" Minimum="-0.5" Maximum="0.5" Step="0.05" Format="{}{0:+0%;-0%;0%}"
+                                             Value="{Binding SensitivityOffset}" Description="Added to your overall sensitivity while this preset is in use."/>
+                            <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding AdaptiveHold}" Margin="0,4,0,0">
+                                <StackPanel>
+                                    <TextBlock Text="Stay down in busy moments" Style="{StaticResource RowTitle}"/>
+                                    <TextBlock Text="Avoids the music pumping in and out during a fight." Style="{StaticResource RowText}"/>
+                                </StackPanel>
+                            </CheckBox>
+                        </StackPanel>
+                    </ScrollViewer>
+                </DockPanel>
+            </Border>
+        </Grid>
+
+        <!-- ================================================================ Picker (add game / music app) -->
+        <Grid Grid.ColumnSpan="2" Visibility="{Binding IsPickerOpen, Converter={StaticResource BoolToVisibility}}">
+            <Border Background="#331D1C1A" MouseDown="PickerBackdrop_MouseDown"/>
+            <Border Style="{StaticResource Card}" Width="460" MaxHeight="560" Padding="0" HorizontalAlignment="Center" VerticalAlignment="Center"
+                    Effect="{StaticResource PopupShadow}">
+                <DockPanel>
+                    <StackPanel DockPanel.Dock="Top" Margin="24,22,24,10">
+                        <TextBlock Text="{Binding PickerTitle}" FontFamily="{StaticResource Font.Serif}" FontSize="28"/>
+                        <TextBlock Text="{Binding PickerSubtitle}" Style="{StaticResource Secondary}" Margin="0,4,0,0"/>
+                    </StackPanel>
+                    <Border DockPanel.Dock="Bottom" BorderBrush="{StaticResource Border}" BorderThickness="0,1,0,0" Padding="24,14">
+                        <StackPanel>
+                            <TextBlock Text="Or type its program name" Style="{StaticResource Tertiary}" Margin="0,0,0,6"/>
+                            <DockPanel>
+                                <Button DockPanel.Dock="Right" Style="{StaticResource QuietButton}" Content="Cancel" Margin="8,0,0,0" Command="{Binding ClosePickerCommand}"/>
+                                <Button DockPanel.Dock="Right" Style="{StaticResource DarkButton}" Content="Add" Margin="8,0,0,0" Command="{Binding PickCustomCommand}"/>
+                                <TextBox Text="{Binding CustomProcessName, UpdateSourceTrigger=PropertyChanged}" Tag="e.g. MyGame.exe"/>
+                            </DockPanel>
+                        </StackPanel>
+                    </Border>
+                    <Grid>
+                        <ScrollViewer Style="{StaticResource PageScroll}" MaxHeight="300">
+                            <ItemsControl ItemsSource="{Binding PickerItems}" Margin="12,0,12,8">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate DataType="{x:Type vm:PickerItem}">
+                                        <Button Command="{Binding DataContext.PickCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}"
+                                                HorizontalContentAlignment="Stretch" Cursor="Hand">
+                                            <Button.Template>
+                                                <ControlTemplate TargetType="Button">
+                                                    <Border x:Name="Bd" CornerRadius="9" Padding="12,8" Background="Transparent">
+                                                        <ContentPresenter/>
+                                                    </Border>
+                                                    <ControlTemplate.Triggers>
+                                                        <Trigger Property="IsMouseOver" Value="True">
+                                                            <Setter TargetName="Bd" Property="Background" Value="{StaticResource Hover}"/>
+                                                        </Trigger>
+                                                    </ControlTemplate.Triggers>
+                                                </ControlTemplate>
+                                            </Button.Template>
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                    <ColumnDefinition Width="*"/>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                </Grid.ColumnDefinitions>
+                                                <Border Style="{StaticResource Tile}" Width="32" Height="32" CornerRadius="9">
+                                                    <TextBlock Text="{Binding Initial}" Style="{StaticResource TileText}" FontSize="13"/>
+                                                </Border>
+                                                <StackPanel Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center">
+                                                    <TextBlock Text="{Binding DisplayName}" FontWeight="SemiBold"/>
+                                                    <TextBlock Text="{Binding Subtitle}" Style="{StaticResource Tertiary}"/>
+                                                </StackPanel>
+                                                <TextBlock Grid.Column="2" Text="&#xE710;" FontFamily="{StaticResource Font.Icons}" FontSize="11"
+                                                           Foreground="{StaticResource Text3}" VerticalAlignment="Center"/>
+                                            </Grid>
+                                        </Button>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </ScrollViewer>
+                        <TextBlock Text="Looking for apps playing sound..." Style="{StaticResource Secondary}" Margin="24,4,24,16"
+                                   Visibility="{Binding IsScanning, Converter={StaticResource BoolToVisibility}}"/>
+                    </Grid>
+                </DockPanel>
+            </Border>
+        </Grid>
+    </Grid>
+</Window>
