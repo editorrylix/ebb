@@ -53,6 +53,12 @@
             <Setter Property="BorderBrush" Value="{DynamicResource Border}"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="VerticalAlignment" Value="Center"/>
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding HasIcon}" Value="True">
+                    <Setter Property="Background" Value="Transparent"/>
+                    <Setter Property="BorderBrush" Value="Transparent"/>
+                </DataTrigger>
+            </Style.Triggers>
         </Style>
         <Style x:Key="TileText" TargetType="TextBlock">
             <Setter Property="FontFamily" Value="{StaticResource Font.Display}"/>
@@ -120,14 +126,7 @@
         <Border Background="{DynamicResource Sidebar}" BorderBrush="{DynamicResource Border}" BorderThickness="0,0,1,0">
             <DockPanel Margin="14,0,14,14">
                 <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="8,18,0,26">
-                    <Border Width="28" Height="28" CornerRadius="8" Background="#09090B">
-                        <Canvas Width="28" Height="28">
-                            <Ellipse Canvas.Left="7.6" Canvas.Top="12.2" Width="3.6" Height="3.6" Fill="#F4EFE6"/>
-                            <Path Data="M 13.2,10.2 A 5,5 0 0 1 13.2,17.8" Stroke="#F4EFE6" StrokeThickness="1.7" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
-                            <Path Data="M 16.2,7.6 A 8.5,8.5 0 0 1 16.2,20.4" Stroke="#B3F4EFE6" StrokeThickness="1.7" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
-                            <Path Data="M 19.2,5 A 12,12 0 0 1 19.2,23" Stroke="#66F4EFE6" StrokeThickness="1.7" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
-                        </Canvas>
-                    </Border>
+                    <Image Source="pack://application:,,,/Earshot;component/Assets/logo.png" Width="30" Height="30" RenderOptions.BitmapScalingMode="HighQuality"/>
                     <TextBlock Text="Earshot" FontFamily="{StaticResource Font.Display}" FontWeight="SemiBold" FontSize="18" Margin="10,-1,0,0" VerticalAlignment="Center"/>
                 </StackPanel>
 
@@ -466,7 +465,7 @@
                                                 <ColumnDefinition Width="34"/>
                                             </Grid.ColumnDefinitions>
                                             <Border Style="{StaticResource Tile}">
-                                                <TextBlock Text="{Binding Initial}" Style="{StaticResource TileText}"/>
+                                                <Grid><TextBlock Text="{Binding Initial}" Style="{StaticResource TileText}" Visibility="{Binding HasIcon, Converter={StaticResource InverseBoolToVisibility}}"/><Image Source="{Binding Icon}" Width="30" Height="30" RenderOptions.BitmapScalingMode="HighQuality" Visibility="{Binding HasIcon, Converter={StaticResource BoolToVisibility}}"/></Grid>
                                             </Border>
                                             <StackPanel Grid.Column="1" Margin="14,0,12,0" VerticalAlignment="Center">
                                                 <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
@@ -631,7 +630,7 @@
                                                 <ColumnDefinition Width="34"/>
                                             </Grid.ColumnDefinitions>
                                             <Border Style="{StaticResource Tile}">
-                                                <TextBlock Text="{Binding Initial}" Style="{StaticResource TileText}"/>
+                                                <Grid><TextBlock Text="{Binding Initial}" Style="{StaticResource TileText}" Visibility="{Binding HasIcon, Converter={StaticResource InverseBoolToVisibility}}"/><Image Source="{Binding Icon}" Width="30" Height="30" RenderOptions.BitmapScalingMode="HighQuality" Visibility="{Binding HasIcon, Converter={StaticResource BoolToVisibility}}"/></Grid>
                                             </Border>
                                             <StackPanel Grid.Column="1" Margin="14,0,12,0" VerticalAlignment="Center">
                                                 <TextBlock Text="{Binding Name}" FontWeight="SemiBold"/>
@@ -1017,7 +1016,7 @@
                                                     <ColumnDefinition Width="Auto"/>
                                                 </Grid.ColumnDefinitions>
                                                 <Border Style="{StaticResource Tile}" Width="32" Height="32" CornerRadius="9">
-                                                    <TextBlock Text="{Binding Initial}" Style="{StaticResource TileText}" FontSize="13"/>
+                                                    <Grid><TextBlock Text="{Binding Initial}" Style="{StaticResource TileText}" FontSize="13" Visibility="{Binding HasIcon, Converter={StaticResource InverseBoolToVisibility}}"/><Image Source="{Binding Icon}" Width="26" Height="26" RenderOptions.BitmapScalingMode="HighQuality" Visibility="{Binding HasIcon, Converter={StaticResource BoolToVisibility}}"/></Grid>
                                                 </Border>
                                                 <StackPanel Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center">
                                                     <TextBlock Text="{Binding DisplayName}" FontWeight="SemiBold"/>

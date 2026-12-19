@@ -50,6 +50,7 @@ public sealed class IslandView : FrameworkElement, IFrameAnimated
     private Brush? _waterFront, _waterBack, _miniFront, _miniBack;
     private Pen? _waterHighlight, _borderPen;
     private Brush _volumeBrush = Brushes.White;
+    private Pen? _accentRing, _clutchRing;
 
     public IslandView()
     {
@@ -329,6 +330,12 @@ public sealed class IslandView : FrameworkElement, IFrameAnimated
         DrawContent(dc, _to, shape, inAlpha, (1 - EaseOut(mix)) * 8);
 
         dc.Pop();
+        if (!Hosted && _to is IslandKind.Ducking or IslandKind.Clutch)
+        {
+            dc.PushOpacity(inAlpha);
+            dc.DrawRoundedRectangle(null, _to == IslandKind.Clutch ? _clutchRing : _accentRing, shape, r, r);
+            dc.Pop();
+        }
         dc.Pop();
     }
 
@@ -352,7 +359,7 @@ public sealed class IslandView : FrameworkElement, IFrameAnimated
             case IslandKind.Listening:
             {
                 DrawDot(dc, new Point(s.Left + 20, cy), IslandController.Green, pulse: true);
-                var name = _text.Get(Trim(c.GameName, 26), 12.5, TextCache.TextSemi, White, s.Width - 90);
+                var name = _text.Get(Trim(c.GameName, 26), 12.5, TextCache.TextSemi, White, _width.Target - 90);
                 dc.DrawText(name, new Point(s.Left + 34, cy - name.Height / 2));
                 DrawBars(dc, new Rect(s.Right - 38, cy - 7, 22, 14), Color.FromArgb(0xD8, 0xFF, 0xFF, 0xFF));
                 break;
@@ -365,7 +372,7 @@ public sealed class IslandView : FrameworkElement, IFrameAnimated
                 var title = _text.Get($"Music \u2212{duck:0} dB", 15, TextCache.Display, White);
                 dc.DrawText(title, new Point(art.Right + 12, cy - 19));
                 string sub = CueLine() ?? TrackLine() ?? $"{c.GameName} · {c.PresetName}";
-                var subText = _text.Get(sub, 12, TextCache.Text, Gray, s.Width - 74 - 100);
+                var subText = _text.Get(sub, 12, TextCache.Text, Gray, _width.Target - 74 - 100);
                 dc.DrawText(subText, new Point(art.Right + 12, cy + 2));
                 var pool = new Rect(s.Right - 92, cy - 21, 78, 42);
                 var poolClip = new RectangleGeometry(pool, 12, 12);
@@ -392,9 +399,9 @@ public sealed class IslandView : FrameworkElement, IFrameAnimated
                 dc.DrawRoundedRectangle(B(Color.FromArgb(0x33, a.Tint.R, a.Tint.G, a.Tint.B)), null, tile, 12, 12);
                 var glyph = _text.Get(a.Glyph, 16, TextCache.Icons, a.Tint);
                 dc.DrawText(glyph, new Point(tile.Left + (tile.Width - glyph.Width) / 2, tile.Top + (tile.Height - glyph.Height) / 2));
-                var title = _text.Get(a.Title, 14, TextCache.TextSemi, White, s.Width - 90);
+                var title = _text.Get(a.Title, 14, TextCache.TextSemi, White, _width.Target - 90);
                 dc.DrawText(title, new Point(tile.Right + 13, cy - 19));
-                var sub = _text.Get(a.Subtitle, 12, TextCache.Text, Gray, s.Width - 90);
+                var sub = _text.Get(a.Subtitle, 12, TextCache.Text, Gray, _width.Target - 90);
                 dc.DrawText(sub, new Point(tile.Right + 13, cy + 1));
                 break;
             }
@@ -738,6 +745,15 @@ public sealed class IslandView : FrameworkElement, IFrameAnimated
         _waterHighlight.Freeze();
         _borderPen = new Pen(Freeze(new LinearGradientBrush(Color.FromArgb(0x40, 0xFF, 0xFF, 0xFF), Color.FromArgb(0x0C, 0xFF, 0xFF, 0xFF), 90)), 1);
         _borderPen.Freeze();
+        _accentRing = new Pen(Freeze(new LinearGradientBrush(new GradientStopCollection
+        {
+            new(Color.FromArgb(0xD0, 0x7A, 0x5C, 0xFF), 0),
+            new(Color.FromArgb(0x60, 0xB4, 0x4D, 0xFF), 0.5),
+            new(Color.FromArgb(0xD0, 0xFF, 0x4F, 0xA3), 1),
+        }, new Point(0, 0), new Point(1, 1))), 1.4);
+        _accentRing.Freeze();
+        _clutchRing = new Pen(Freeze(new LinearGradientBrush(Color.FromArgb(0xD0, 0xFF, 0x4F, 0x6D), Color.FromArgb(0x50, 0xFF, 0x8A, 0x4F), 0)), 1.4);
+        _clutchRing.Freeze();
         _volumeBrush = Freeze(new LinearGradientBrush(Colors.White, Color.FromRgb(0xD4, 0xC6, 0xFF), 90));
     }
 

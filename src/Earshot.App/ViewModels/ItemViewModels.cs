@@ -122,7 +122,17 @@ public sealed partial class GameViewModel : ObservableObject
         Model = model;
         _preset = preset;
         _changed = changed;
+        LoadIcon();
     }
+
+    /// <summary>The game's own icon, once found.</summary>
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(HasIcon))] private ImageSource? _icon;
+    public bool HasIcon => Icon is not null;
+
+    private void LoadIcon() => Icon ??= Services.AppIconService.Request(Model.Executables, i => Icon = i);
+
+    // A game that wasn't installed in a findable place gets its icon the first time it runs.
+    partial void OnIsRunningChanged(bool value) { if (value && Icon is null) LoadIcon(); }
 
     public GameEntry Model { get; }
     public string Id => Model.Id;
@@ -178,7 +188,13 @@ public sealed partial class MusicSourceViewModel : ObservableObject
     {
         Model = model;
         _changed = changed;
+        Icon = Services.AppIconService.Request(new[] { model.ProcessName }, i => Icon = i);
     }
+
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(HasIcon))] private ImageSource? _icon;
+    public bool HasIcon => Icon is not null;
+
+    partial void OnIsActiveChanged(bool value) { if (value && Icon is null) Icon = Services.AppIconService.Request(new[] { Model.ProcessName }, i => Icon = i); }
 
     public MusicSource Model { get; }
     public string Name => Model.Name;
@@ -207,7 +223,7 @@ public sealed partial class MusicSourceViewModel : ObservableObject
     public string VolumeText => IsActive ? $"{Current * 100:0}% of {Baseline * 100:0}%" : "";
     partial void OnCurrentChanged(double value) => OnPropertyChanged(nameof(VolumeText));
     partial void OnBaselineChanged(double value) => OnPropertyChanged(nameof(VolumeText));
-    partial void OnIsActiveChanged(bool value) => OnPropertyChanged(nameof(VolumeText));
+    partial void OnIsActiveChanged(bool oldValue, bool newValue) => OnPropertyChanged(nameof(VolumeText));
 }
 
 /// <summary>One cue in the "Recent sounds" list.</summary>
@@ -261,8 +277,21 @@ public sealed partial class CueStatViewModel : ObservableObject
     [ObservableProperty] private int _count;
 }
 
-public sealed record PickerItem(string ProcessName, string DisplayName, bool IsPlaying)
+public sealed partial class PickerItem : ObservableObject
 {
+    public PickerItem(string processName, string displayName, bool isPlaying)
+    {
+        ProcessName = processName;
+        DisplayName = displayName;
+        IsPlaying = isPlaying;
+        Icon = Services.AppIconService.Request(new[] { processName }, i => Icon = i);
+    }
+
+    public string ProcessName { get; }
+    public string DisplayName { get; }
+    public bool IsPlaying { get; }
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(HasIcon))] private ImageSource? _icon;
+    public bool HasIcon => Icon is not null;
     public string Subtitle => IsPlaying ? $"{ProcessName}.exe · playing sound now" : $"{ProcessName}.exe";
     public string Initial => DisplayName.Length > 0 ? char.ToUpperInvariant(DisplayName[0]).ToString() : "?";
 }

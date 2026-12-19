@@ -101,7 +101,8 @@ public partial class App : Application
         listener.Start();
 
         int pageArg = Array.FindIndex(e.Args, a => a.Equals("--page", StringComparison.OrdinalIgnoreCase));
-        if (pageArg >= 0 && pageArg + 1 < e.Args.Length) _viewModel.Page = e.Args[pageArg + 1];
+        if (pageArg >= 0 && pageArg + 1 < e.Args.Length && new[] { "Home", "Games", "Presets", "Music", "Settings" }.FirstOrDefault(p => p.Equals(e.Args[pageArg + 1], StringComparison.OrdinalIgnoreCase)) is { } page)
+            _viewModel.Page = page;
 
         bool minimized = e.Args.Contains("--minimized", StringComparer.OrdinalIgnoreCase) || _settings.StartMinimized;
         if (!minimized) ShowMainWindow();
