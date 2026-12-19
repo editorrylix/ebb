@@ -245,6 +245,7 @@ public sealed partial class MainViewModel : ObservableObject
     private void SlowTick(double now)
     {
         foreach (var cue in RecentCues) cue.UpdateAgo(now);
+        if (_status?.State == EngineState.Listening) UpdateSession();
 
         var sessions = _engine.MusicSessions;
         foreach (var source in MusicSources)

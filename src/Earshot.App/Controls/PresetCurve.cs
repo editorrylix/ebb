@@ -89,7 +89,15 @@ public sealed class PresetCurve : FrameworkElement
         fill.Freeze();
         var basePen = new Pen(new SolidColorBrush(Services.ThemeService.Color("BorderStrong", Color.FromRgb(0xE8, 0xE5, 0xDF))), 1) { DashStyle = new DashStyle(new double[] { 2, 3 }, 0) };
         basePen.Freeze();
-        var pen = new Pen(new SolidColorBrush(color), 1.8) { LineJoin = PenLineJoin.Round, StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };
+        // Violet into pink across the curve, absolute so the flat start and end still paint.
+        Brush stroke = Stroke is SolidColorBrush ? new SolidColorBrush(color) : new LinearGradientBrush(new GradientStopCollection
+        {
+            new(color, 0),
+            new(Color.FromRgb(0xB4, 0x4D, 0xFF), 0.55),
+            new(Color.FromRgb(0xFF, 0x4F, 0xA3), 1),
+        }, new Point(pad, 0), new Point(Math.Max(pad + 1, w - pad), 0)) { MappingMode = BrushMappingMode.Absolute };
+        stroke.Freeze();
+        var pen = new Pen(stroke, 2) { LineJoin = PenLineJoin.Round, StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };
         pen.Freeze();
 
         dc.DrawLine(basePen, new Point(pad, top + 0.5), new Point(w - pad, top + 0.5));

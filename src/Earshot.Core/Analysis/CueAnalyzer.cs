@@ -1,4 +1,4 @@
-﻿namespace Earshot.Core.Analysis;
+namespace Earshot.Core.Analysis;
 
 /// <summary>
 /// Real-time game-audio analyzer. It tracks the game's own background level per frequency
@@ -294,7 +294,7 @@ public sealed class CueAnalyzer
         if (utility > best) { best = utility; category = CueCategory.Utility; }
         if (impact > best) { best = impact; category = CueCategory.Impact; }
 
-        // Rhythm: footsteps repeat every 0.2â€“0.9 s. Track foot-like onsets and reward cadence.
+        // Rhythm: footsteps repeat every 0.2-0.9 s. Track foot-like onsets and reward cadence.
         if (footstep > 0.2f)
         {
             bool rhythmic = false;

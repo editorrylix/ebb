@@ -36,7 +36,9 @@ public sealed class TimelineGraph : FrameworkElement, Motion.IFrameAnimated
         var accent = Services.ThemeService.Color("Accent", Color.FromRgb(0x6E, 0x56, 0xCF));
         var ink = Services.ThemeService.Color("Text", Color.FromRgb(0x09, 0x09, 0x0B));
         var line = Services.ThemeService.Color("Border", Color.FromRgb(0xE8, 0xE5, 0xDF));
-        var surface = Services.ThemeService.Color("Surface", Colors.White);
+        var surface = Services.ThemeService.Color("SurfaceSolid", Colors.White);
+        _accent = accent;
+        _gradientPenWidth = -1;
         _labelBrush = Freeze(new SolidColorBrush(Services.ThemeService.Color("Text3", Color.FromRgb(0xA2, 0x9E, 0x96))));
         _gameBrush = Freeze(new SolidColorBrush(Color.FromArgb(0x22, ink.R, ink.G, ink.B)));
         _gridPen = Freeze(new Pen(Freeze(new SolidColorBrush(line)), 1) { DashStyle = new DashStyle(new double[] { 3, 4 }, 0) });
@@ -48,11 +50,34 @@ public sealed class TimelineGraph : FrameworkElement, Motion.IFrameAnimated
             new(Color.FromArgb(0x34, accent.R, accent.G, accent.B), 0),
             new(Color.FromArgb(0x00, accent.R, accent.G, accent.B), 1),
         }, 90));
-        _nowHalo = Freeze(new SolidColorBrush(Color.FromArgb(0x30, accent.R, accent.G, accent.B)));
-        _nowDot = Freeze(new SolidColorBrush(accent));
+        _nowHalo = Freeze(new SolidColorBrush(Color.FromArgb(0x30, 0xFF, 0x4F, 0xA3)));
+        _nowDot = Freeze(new SolidColorBrush(Color.FromRgb(0xFF, 0x4F, 0xA3)));
         _nowRing = Freeze(new Pen(Freeze(new SolidColorBrush(surface)), 2));
         _cueBrushes.Clear();
         InvalidateVisual();
+    }
+
+    private Color _accent;
+    private Pen? _gradientPen;
+    private double _gradientPenWidth = -1;
+
+    /// <summary>
+    /// The volume line in the accent gradient (violet into pink, oldest to newest). Absolute
+    /// coordinates, because a flat line has a zero-height box that a relative gradient can't paint.
+    /// </summary>
+    private Pen GradientPen(double width)
+    {
+        if (_gradientPen is not null && Math.Abs(width - _gradientPenWidth) < 0.5) return _gradientPen;
+        var brush = new LinearGradientBrush(new GradientStopCollection
+        {
+            new(Color.FromArgb(0x60, _accent.R, _accent.G, _accent.B), 0),
+            new(_accent, 0.45),
+            new(Color.FromRgb(0xFF, 0x4F, 0xA3), 1),
+        }, new Point(0, 0), new Point(Math.Max(1, width), 0)) { MappingMode = BrushMappingMode.Absolute };
+        brush.Freeze();
+        _gradientPen = Freeze(new Pen(brush, 2.4) { LineJoin = PenLineJoin.Round, StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round });
+        _gradientPenWidth = width;
+        return _gradientPen;
     }
 
     private Brush CueBrush(Color c)
@@ -207,7 +232,7 @@ public sealed class TimelineGraph : FrameworkElement, Motion.IFrameAnimated
 
             // The shaded band shows how much was taken away from the music.
             dc.DrawGeometry(_areaBrush, null, area);
-            dc.DrawGeometry(null, _curvePen, curve);
+            dc.DrawGeometry(null, GradientPen(plotW), curve);
 
             var last = _points[^1];
             var nowPt = new Point(X(last.Time), CurveY(last.DuckDb));
