@@ -395,8 +395,11 @@ public sealed partial class MainViewModel : ObservableObject
     {
         _engine.SetClutch(!_engine.IsClutch);
         OnPropertyChanged(nameof(IsClutch));
-        if (_status is not null) ApplyStatus(_status);
-        Island.Update(_status, _settings.Enabled, _engine.IsClutch);
+        if (_status is not null)
+        {
+            ApplyStatus(_status);
+            Island.Update(_status, _settings.Enabled, _engine.IsClutch);
+        }
         EnabledChanged?.Invoke(this, EventArgs.Empty);
     }
 

@@ -973,7 +973,7 @@
         <!-- ================================================================ Picker (add game / music app) -->
         <Grid Grid.ColumnSpan="2" Visibility="{Binding IsPickerOpen, Converter={StaticResource BoolToVisibility}}">
             <Border Background="{DynamicResource Scrim}" MouseDown="PickerBackdrop_MouseDown"/>
-            <Border Style="{StaticResource Card}" Width="460" MaxHeight="560" Padding="0" HorizontalAlignment="Center" VerticalAlignment="Center"
+            <Border Style="{StaticResource Card}" Background="{DynamicResource SurfaceSolid}" BorderBrush="{DynamicResource Border}" Width="460" MaxHeight="560" Padding="0" HorizontalAlignment="Center" VerticalAlignment="Center"
                     Effect="{DynamicResource PopupShadow}">
                 <DockPanel>
                     <StackPanel DockPanel.Dock="Top" Margin="24,22,24,10">
@@ -1019,7 +1019,7 @@
                                                     <Grid><TextBlock Text="{Binding Initial}" Style="{StaticResource TileText}" FontSize="13" Visibility="{Binding HasIcon, Converter={StaticResource InverseBoolToVisibility}}"/><Image Source="{Binding Icon}" Width="26" Height="26" RenderOptions.BitmapScalingMode="HighQuality" Visibility="{Binding HasIcon, Converter={StaticResource BoolToVisibility}}"/></Grid>
                                                 </Border>
                                                 <StackPanel Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center">
-                                                    <TextBlock Text="{Binding DisplayName}" FontWeight="SemiBold"/>
+                                                    <TextBlock Text="{Binding DisplayName}" FontWeight="SemiBold" Foreground="{DynamicResource Text}"/>
                                                     <TextBlock Text="{Binding Subtitle}" Style="{StaticResource Tertiary}"/>
                                                 </StackPanel>
                                                 <TextBlock Grid.Column="2" Text="&#xE710;" FontFamily="{StaticResource Font.Icons}" FontSize="11"
