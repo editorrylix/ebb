@@ -28,7 +28,9 @@ public partial class MainWindow : Window
             // WindowChrome overhangs the screen edges when maximised; keep the content inside.
             Root.Margin = WindowState == WindowState.Maximized ? new Thickness(7) : new Thickness(0);
             MaxButton.Content = WindowState == WindowState.Maximized ? "\uE923" : "\uE922";
+            UpdateHalo();
         };
+        IsVisibleChanged += (_, _) => UpdateHalo();
         Loaded += (_, _) => StartLivePulse();
         PreviewKeyDown += (_, e) =>
         {
@@ -55,19 +57,37 @@ public partial class MainWindow : Window
         }
     }
 
-    private void StartLivePulse()
+    private void StartLivePulse() => UpdateHalo();
+
+    /// <summary>
+    /// The sidebar's live pulse. A running WPF animation keeps the whole render loop busy, so it
+    /// only exists while Earshot is listening and the window is on screen, and is capped at 24 fps.
+    /// </summary>
+    private void UpdateHalo()
     {
+        bool live = _viewModel.StatusKey == "live" && IsVisible && WindowState != WindowState.Minimized
+                    && !Services.ThemeService.ReduceMotion;
+        LiveHalo.Visibility = live ? Visibility.Visible : Visibility.Hidden;
+        if (live == _haloRunning) return;
+        _haloRunning = live;
+        var transform = (ScaleTransform)LiveHalo.RenderTransform;
+        if (!live)
+        {
+            transform.BeginAnimation(ScaleTransform.ScaleXProperty, null);
+            transform.BeginAnimation(ScaleTransform.ScaleYProperty, null);
+            LiveHalo.BeginAnimation(OpacityProperty, null);
+            return;
+        }
         var scale = new DoubleAnimation(1, 2.6, TimeSpan.FromSeconds(1.8)) { RepeatBehavior = RepeatBehavior.Forever };
         var fade = new DoubleAnimation(0.5, 0, TimeSpan.FromSeconds(1.8)) { RepeatBehavior = RepeatBehavior.Forever };
-        LiveHalo.RenderTransform.BeginAnimation(ScaleTransform.ScaleXProperty, scale);
-        LiveHalo.RenderTransform.BeginAnimation(ScaleTransform.ScaleYProperty, scale);
+        Timeline.SetDesiredFrameRate(scale, 24);
+        Timeline.SetDesiredFrameRate(fade, 24);
+        transform.BeginAnimation(ScaleTransform.ScaleXProperty, scale);
+        transform.BeginAnimation(ScaleTransform.ScaleYProperty, scale);
         LiveHalo.BeginAnimation(OpacityProperty, fade);
-        UpdateHalo();
     }
 
-    private void UpdateHalo() =>
-        LiveHalo.Visibility = _viewModel.StatusKey == "live" ? Visibility.Visible : Visibility.Hidden;
-
+    private bool _haloRunning;
     private void Minimize_Click(object sender, RoutedEventArgs e) => WindowState = WindowState.Minimized;
 
     private void Maximize_Click(object sender, RoutedEventArgs e) =>

@@ -46,11 +46,19 @@ public sealed class IslandView : FrameworkElement, IFrameAnimated
     private (CueCategory Category, double Time, double Importance)? _lastCue;
     private SessionStats? _session;
     private double _sessionPolledAt = double.NegativeInfinity;
-    private double _sinceDraw;
+    private Window? _window;
     private Brush? _waterFront, _waterBack, _miniFront, _miniBack;
     private Pen? _waterHighlight, _borderPen;
     private Brush _volumeBrush = Brushes.White;
     private Pen? _accentRing, _clutchRing;
+    private readonly Pen _capPen = MakeCapPen();
+
+    private static Pen MakeCapPen()
+    {
+        var p = new Pen(new SolidColorBrush(Color.FromArgb(0x26, 0xFF, 0xFF, 0xFF)), 1);
+        p.Freeze();
+        return p;
+    }
 
     public IslandView()
     {
@@ -223,20 +231,19 @@ public sealed class IslandView : FrameworkElement, IFrameAnimated
         bool announcing = _controller.Announcement is { } a && a.Until > FrameTicker.Now;
         bool ambient = (live && _presence.Value > 0.01 && !reduce) || announcing || !_water.IsCalm;
 
-        // When only the ambient motion is running, 40 fps is plenty and halves the cost.
-        _sinceDraw += dt;
-        if (moving || _sinceDraw >= 1.0 / 40)
-        {
-            _sinceDraw = 0;
-            InvalidateVisual();
-        }
-
-        if (moving || ambient) return true;
-        _framesRequested = false;
+        // Moving springs get every frame. Ambient motion alone (water at rest, a pulsing dot) runs on
+        // single scheduled frames instead, so the render loop idles in between: 30 fps in front,
+        // 12 fps for the dashboard when another window (usually the game) has focus.
         InvalidateVisual();
+        if (moving) return true;
+        _framesRequested = false;
+        if (ambient)
+        {
+            bool background = Hosted && (_window ??= Window.GetWindow(this)) is { IsActive: false };
+            FrameTicker.RequestAfter(this, background ? 1.0 / 12 : 1.0 / 30);
+        }
         return false;
     }
-
     private IslandKind DesiredKind()
     {
         var c = _controller!;
@@ -419,18 +426,28 @@ public sealed class IslandView : FrameworkElement, IFrameAnimated
             double cy = s.Top + s.Height / 2;
             (Color dot, string title, string sub) = kind switch
             {
-                IslandKind.Paused => (IslandController.Amber, "Earshot is paused", $"Your music plays untouched · {c.Hotkey} to resume"),
+                IslandKind.Paused => (IslandController.Amber, "Earshot is paused", "Your music plays untouched"),
                 IslandKind.Clutch => (IslandController.Red, "Clutch mode", $"Music held down · {c.ClutchHotkey} to release"),
                 IslandKind.Listening or IslandKind.Ducking => (IslandController.Green, c.GameName, $"{c.PresetName} · music {VolumeText()} · click to expand"),
-                _ => (Color.FromRgb(0x8E, 0x8E, 0x93), "Waiting for a game", $"Start any of your {c.GameCount} games and Earshot takes it from there"),
+                _ => (Color.FromRgb(0x8E, 0x8E, 0x93), "Waiting for a game", $"{c.GameCount} games ready \u00B7 starts listening on its own"),
             };
-            DrawDot(dc, new Point(s.Left + 30, cy), dot, pulse: live);
-            var t = _text.Get(title, 15, TextCache.TextSemi, White, s.Width - 140);
-            dc.DrawText(t, new Point(s.Left + 48, cy - 20));
-            var st = _text.Get(sub, 12.5, TextCache.Text, Gray, s.Width - 80);
-            dc.DrawText(st, new Point(s.Left + 48, cy + 1));
+            // Soft light in the state's colour behind the mark, then the app mark with a status badge.
+            var tint = kind == IslandKind.Waiting ? IslandController.Violet : dot;
+            dc.DrawRectangle(Glow(tint), null, new Rect(s.Left - 110, s.Top - 130, 380, 320));
+            var mark = new Rect(s.Left + 20, cy - 19, 38, 38);
+            dc.DrawImage(Logo, mark);
+            var badge = new Point(mark.Right - 3, mark.Bottom - 3);
+            dc.DrawEllipse(B(Fill), null, badge, 7, 7);
+            DrawDot(dc, badge, dot, pulse: live, size: 4.2);
+
+            double textLeft = mark.Right + 14;
+            double rightReserve = live ? 70 : 150;
+            var t = _text.Get(title, 15, TextCache.TextSemi, White, s.Width - (textLeft - s.Left) - rightReserve);
+            dc.DrawText(t, new Point(textLeft, cy - 20));
+            var st = _text.Get(sub, 12.5, TextCache.Text, Gray, s.Width - (textLeft - s.Left) - rightReserve);
+            dc.DrawText(st, new Point(textLeft, cy + 1));
             if (live) DrawBars(dc, new Rect(s.Right - 50, cy - 8, 24, 16), Color.FromArgb(0xD0, 0xFF, 0xFF, 0xFF));
-            else DrawEar(dc, new Point(s.Right - 38, cy));
+            else DrawKeycaps(dc, kind == IslandKind.Paused ? c.Hotkey : c.ClutchHotkey, kind == IslandKind.Paused ? "resume" : "clutch", s.Right - 24, cy);
             return;
         }
 
@@ -697,6 +714,44 @@ public sealed class IslandView : FrameworkElement, IFrameAnimated
             g.Freeze();
             dc.DrawGeometry(null, pen, g);
         }
+    }
+
+    private static ImageSource? _logo;
+
+    /// <summary>The app mark, decoded once and shared.</summary>
+    private static ImageSource Logo
+    {
+        get
+        {
+            if (_logo is not null) return _logo;
+            var image = new System.Windows.Media.Imaging.BitmapImage();
+            image.BeginInit();
+            image.UriSource = new Uri("pack://application:,,,/Earshot;component/Assets/logo.png");
+            image.CacheOption = System.Windows.Media.Imaging.BitmapCacheOption.OnLoad;
+            image.EndInit();
+            image.Freeze();
+            return _logo = image;
+        }
+    }
+
+    /// <summary>A hotkey drawn as small keycaps, right-aligned at <paramref name="right"/>.</summary>
+    private void DrawKeycaps(DrawingContext dc, string gesture, string label, double right, double cy)
+    {
+        var keys = gesture.Split('+', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        double x = right;
+        var capFill = B(Color.FromArgb(0x1A, 0xFF, 0xFF, 0xFF));
+        for (int i = keys.Length - 1; i >= 0; i--)
+        {
+            var k = _text.Get(keys[i], 11, TextCache.TextSemi, Color.FromArgb(0xE0, 0xFF, 0xFF, 0xFF));
+            double w = Math.Max(22, k.Width + 12);
+            x -= w;
+            var cap = new Rect(x, cy - 11, w, 22);
+            dc.DrawRoundedRectangle(capFill, _capPen, cap, 6, 6);
+            dc.DrawText(k, new Point(cap.Left + (w - k.Width) / 2, cy - k.Height / 2));
+            x -= 4;
+        }
+        var l = _text.Get(label, 11.5, TextCache.Text, Dim);
+        dc.DrawText(l, new Point(x - 4 - l.Width, cy - l.Height / 2));
     }
 
     private string? CueLine()

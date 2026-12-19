@@ -107,17 +107,23 @@ public sealed class TimelineGraph : FrameworkElement, Motion.IFrameAnimated
             return false;
         }
 
-        // A flat, silent graph looks the same frame to frame: redraw it only a couple of times a second.
         double now = Engine.Now;
-        double interval = IsQuiet() ? 0.5 : 1.0 / 60;
-        if (now - _lastRender < interval) return true;
         _lastRender = now;
-
         _now = now;
         Engine.CopyTimeline(now - WindowSeconds - 0.5, _points);
         Engine.CopyCues(now - WindowSeconds - 0.5, _cues);
         InvalidateVisual();
-        return true;
+
+        // Every frame only while the music is actually moving; a steady line scrolls fine at 20 fps,
+        // a silent one needs two frames a second, and behind other windows 10 fps is plenty. Between
+        // frames the render loop is left alone (see FrameTicker).
+        bool busy = Engine.CurrentDuckDb > 0.05 || (_cues.Count > 0 && now - _cues[^1].Time < 1.5);
+        double interval = IsQuiet() ? 0.5 : busy ? 0 : 1.0 / 20;
+        if (System.Windows.Window.GetWindow(this) is { IsActive: false }) interval = Math.Max(interval, 0.1);
+        if (interval == 0) return true;
+        _ticking = false;
+        Motion.FrameTicker.RequestAfter(this, interval);
+        return false;
     }
 
     private bool IsQuiet()
