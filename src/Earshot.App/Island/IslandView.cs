@@ -49,6 +49,7 @@ public sealed class IslandView : FrameworkElement, IFrameAnimated
     private double _sinceDraw;
     private Brush? _waterFront, _waterBack, _miniFront, _miniBack;
     private Pen? _waterHighlight, _borderPen;
+    private Brush _volumeBrush = Brushes.White;
 
     public IslandView()
     {
@@ -64,7 +65,7 @@ public sealed class IslandView : FrameworkElement, IFrameAnimated
         BuildPaints();
     }
 
-    private const double ExpandedHeight = 288;
+    private const double ExpandedHeight = 300;
     private double _measuredHeight;
 
     /// <summary>Dashboard mode: bigger, expands into a live panel, click to collapse.</summary>
@@ -113,6 +114,7 @@ public sealed class IslandView : FrameworkElement, IFrameAnimated
             CueCategory.Utility => 0.72,
             _ => 0.86,
         } + (_random.NextDouble() - 0.5) * 0.12;
+        if (Hosted) x = 0.95 + (_random.NextDouble() - 0.5) * 0.04;
         var tint = IslandController.CueColor(cue.Category);
         double strength = mattered ? 0.35 + 0.65 * cue.Importance : 0.12;
         _water.Ripple(x, strength, tint);
@@ -425,56 +427,73 @@ public sealed class IslandView : FrameworkElement, IFrameAnimated
             return;
         }
 
-        // Water first, so everything else floats on top of it.
-        double level = 0.06 + 0.28 * _level.Value;
-        _water.Draw(dc, new Rect(s.Left, s.Top + s.Height * 0.3, s.Width, s.Height * 0.7), level / 0.7, 5.5,
-            _waterFront!, _waterBack!, _waterHighlight!);
-
-        double left = s.Left + 28, top = s.Top + 24;
+        // Soft state-coloured light in the top-left corner and a glass edge along the top.
         (Color chip, string chipText) = kind switch
         {
             IslandKind.Clutch => (IslandController.Red, "CLUTCH"),
             IslandKind.Ducking => (IslandController.Violet, "LOWERING MUSIC"),
             _ => (IslandController.Green, "LISTENING"),
         };
-        DrawDot(dc, new Point(left + 4, top + 8), chip, pulse: true);
+        dc.DrawRectangle(Glow(chip), null, new Rect(s.Left - 120, s.Top - 140, 520, 340));
+
+        // ---- The water graph: the surface is the music volume over the last 24 seconds,
+        // oldest on the left, "now" on the right edge where new cues splash in.
+        var graph = new Rect(s.Left, s.Top + GraphTop, s.Width, s.Height - GraphTop);
+        BuildProfile(c.Engine);
+        dc.PushOpacityMask(_graphFade!);
+        _water.Draw(dc, graph, 0.5, 4.2, _waterFront!, _waterBack!, _waterHighlight!);
+        dc.DrawRectangle(_waterDepth, null, graph);
+        DrawCueMarkers(dc, c.Engine, graph);
+        dc.Pop();
+        var ago = _text.Get($"{(int)HistorySeconds}s ago", 10.5, TextCache.Text, Color.FromArgb(0x70, 0xFF, 0xFF, 0xFF));
+        dc.DrawText(ago, new Point(graph.Left + 26, graph.Bottom - ago.Height - 12));
+        var now = _text.Get("now", 10.5, TextCache.TextSemi, Color.FromArgb(0xB0, 0xFF, 0xFF, 0xFF));
+        dc.DrawText(now, new Point(graph.Right - now.Width - 26, graph.Bottom - now.Height - 12));
+
+        // ---- Header: state chip, game, preset and time on the left; volume on the right.
+        double left = s.Left + 28, top = s.Top + 22, right = s.Right - 28;
         var chipFt = _text.Get(chipText, 10.5, TextCache.TextSemi, chip);
-        dc.DrawText(chipFt, new Point(left + 16, top + 8 - chipFt.Height / 2));
+        var chipRect = new Rect(left, top, chipFt.Width + 34, 24);
+        dc.DrawRoundedRectangle(B(Color.FromArgb(0x24, chip.R, chip.G, chip.B)), null, chipRect, 12, 12);
+        DrawDot(dc, new Point(chipRect.Left + 13, chipRect.Top + 12), chip, pulse: true, size: 3.2);
+        dc.DrawText(chipFt, new Point(chipRect.Left + 24, chipRect.Top + (24 - chipFt.Height) / 2));
 
         var game = _text.Get(c.GameName, 26, TextCache.Display, White, s.Width * 0.55);
-        dc.DrawText(game, new Point(left, top + 22));
-        string elapsed = _session is { } ss && c.State == EngineState.Listening ? $" · {FormatDuration(ss.Duration)}" : "";
+        dc.DrawText(game, new Point(left - 1, top + 32));
+        string elapsed = _session is { } ss && c.State == EngineState.Listening ? $" \u00B7 {FormatDuration(ss.Duration)}" : "";
         var preset = _text.Get($"{c.PresetName} preset{elapsed}", 13, TextCache.Text, Gray, s.Width * 0.55);
-        dc.DrawText(preset, new Point(left, top + 58));
+        dc.DrawText(preset, new Point(left, top + 68));
 
-        // Big volume number, right side.
         double gain = _level.Value;
-        var vol = _text.Get($"{Math.Round(gain * 100):0}%", 50, TextCache.Hero, White);
-        double right = s.Right - 28;
-        dc.DrawText(vol, new Point(right - vol.Width, top - 8));
+        var vol = VolumeFigure($"{Math.Round(gain * 100):0}%");
+        dc.DrawText(vol, new Point(right - vol.Width, top - 6));
         double duck = c.Engine.CurrentDuckDb;
-        var volSub = _text.Get(duck >= 0.5 ? $"music \u2212{duck:0.0} dB" : "music at your volume", 12, TextCache.Text,
-            duck >= 0.5 ? IslandController.Violet : Gray);
-        dc.DrawText(volSub, new Point(right - volSub.Width, top + 62));
+        var volSub = _text.Get(duck >= 0.5 ? $"music \u2212{duck:0.0} dB" : "music at your volume", 12, TextCache.TextSemi,
+            duck >= 0.5 ? Color.FromRgb(0xC9, 0xB8, 0xFF) : Gray);
+        dc.DrawText(volSub, new Point(right - volSub.Width, top + 60));
 
-        // Now playing, or what Earshot just heard.
-        double rowY = top + 96;
+        // ---- Second row: what's playing (or what was just heard), and this session's counts.
+        double rowY = top + 98;
         if (c.ShowNowPlaying && c.NowPlaying.HasTrack)
         {
-            var art = new Rect(left, rowY, 42, 42);
-            DrawArtwork(dc, art, 10);
-            var tt = _text.Get(c.NowPlaying.Title ?? "", 13, TextCache.TextSemi, White, s.Width * 0.4);
-            dc.DrawText(tt, new Point(art.Right + 12, rowY + 3));
-            var ta = _text.Get(c.NowPlaying.Artist ?? "", 12, TextCache.Text, Gray, s.Width * 0.4);
-            dc.DrawText(ta, new Point(art.Right + 12, rowY + 22));
+            var art = new Rect(left, rowY, 36, 36);
+            DrawArtwork(dc, art, 9);
+            var tt = _text.Get(c.NowPlaying.Title ?? "", 13, TextCache.TextSemi, White, s.Width * 0.38);
+            dc.DrawText(tt, new Point(art.Right + 11, rowY + 1));
+            var ta = _text.Get(c.NowPlaying.Artist ?? "", 12, TextCache.Text, Gray, s.Width * 0.38);
+            dc.DrawText(ta, new Point(art.Right + 11, rowY + 19));
         }
         else if (CueLine() is { } cueLine)
         {
             var cl = _text.Get(cueLine, 13, TextCache.TextSemi, White);
-            dc.DrawText(cl, new Point(left, rowY + 12));
+            dc.DrawText(cl, new Point(left, rowY + 9));
+        }
+        else
+        {
+            var hint = _text.Get("Sounds that matter will show up on the water below", 12.5, TextCache.Text, Dim, s.Width * 0.5);
+            dc.DrawText(hint, new Point(left, rowY + 9));
         }
 
-        // Cue counters for this session, bottom right above the water.
         if (_session is { } st2)
         {
             var items = new (CueCategory Cat, int Count, string Label)[]
@@ -490,19 +509,107 @@ public sealed class IslandView : FrameworkElement, IFrameAnimated
                 var (cat, count, label) = items[i];
                 var lab = _text.Get(label, 11.5, TextCache.Text, Gray);
                 var num = _text.Get(count.ToString(), 13, TextCache.TextSemi, White);
-                double itemW = 12 + num.Width + 5 + lab.Width;
+                double itemW = 24 + num.Width + 5 + lab.Width;
                 cx -= itemW;
                 var col = IslandController.CueColor(cat);
-                dc.DrawEllipse(B(col), null, new Point(cx + 3.5, rowY + 21), 3.5, 3.5);
-                dc.DrawText(num, new Point(cx + 12, rowY + 21 - num.Height / 2));
-                dc.DrawText(lab, new Point(cx + 12 + num.Width + 5, rowY + 21 - lab.Height / 2));
-                cx -= 18;
+                var pill = new Rect(cx, rowY + 6, itemW, 26);
+                dc.DrawRoundedRectangle(B(Color.FromArgb(0x14, 0xFF, 0xFF, 0xFF)), null, pill, 13, 13);
+                dc.DrawEllipse(B(col), null, new Point(cx + 12, rowY + 19), 3.5, 3.5);
+                dc.DrawText(num, new Point(cx + 20, rowY + 19 - num.Height / 2));
+                dc.DrawText(lab, new Point(cx + 20 + num.Width + 5, rowY + 19 - lab.Height / 2));
+                cx -= 8;
             }
         }
     }
 
-    // ================================================================== small pieces
+    // ================================================================== water graph
 
+    private const double HistorySeconds = 24;
+    private const double GraphTop = 150;
+    private readonly double[] _profile = new double[72];
+    private readonly List<TimelinePoint> _timeline = new(600);
+    private readonly List<CueEvent> _cueHistory = new(64);
+    private readonly Dictionary<Color, Brush> _glows = new();
+    private Brush? _graphFade, _waterDepth;
+    private FormattedText? _volFigure;
+    private string? _volFigureText;
+
+    /// <summary>Volume level (0..1) to water height inside the graph.</summary>
+    private static double WaterLevel(double gain) => 0.16 + 0.62 * Math.Clamp(gain, 0, 1);
+
+    private void BuildProfile(AdaptiveAudioEngine engine)
+    {
+        double now = engine.Now, start = now - HistorySeconds;
+        engine.CopyTimeline(start, _timeline);
+        int n = _profile.Length;
+        int j = 0;
+        double last = _level.Value;
+        for (int i = 0; i < n; i++)
+        {
+            // Average the samples that fall in this column so the surface has no steps.
+            double t0 = start + HistorySeconds * i / n, t1 = start + HistorySeconds * (i + 1) / n;
+            double sum = 0; int count = 0;
+            while (j < _timeline.Count && _timeline[j].Time < t0) j++;
+            int k = j;
+            while (k < _timeline.Count && _timeline[k].Time < t1)
+            {
+                sum += Math.Pow(10, -_timeline[k].DuckDb / 20);
+                count++; k++;
+            }
+            double gain = count > 0 ? sum / count : (i == 0 ? 1 : double.NaN);
+            _profile[i] = double.IsNaN(gain) ? _profile[Math.Max(0, i - 1)] : WaterLevel(gain);
+        }
+        // The right edge follows the live spring, so "now" moves the moment the music does.
+        _profile[n - 1] = WaterLevel(last);
+        _profile[n - 2] = (_profile[n - 2] + _profile[n - 1]) / 2;
+        _water.SetProfile(_profile);
+    }
+
+    private void DrawCueMarkers(DrawingContext dc, AdaptiveAudioEngine engine, Rect graph)
+    {
+        double now = engine.Now, start = now - HistorySeconds;
+        engine.CopyCues(start, _cueHistory);
+        foreach (var cue in _cueHistory)
+        {
+            if (cue.Importance < 0.02) continue;
+            double u = (cue.Time - start) / HistorySeconds;
+            if (u < 0.02 || u > 1) continue;
+            double x = graph.Left + u * graph.Width;
+            double y = _water.SurfaceAt(u, graph, 0.5, 4.2) - 9;
+            var col = IslandController.CueColor(cue.Category);
+            double age = now - cue.Time;
+            double r = 3 + 1.8 * cue.Importance;
+            if (age < 1.2)
+            {
+                double t = age / 1.2;
+                dc.DrawEllipse(B(Color.FromArgb((byte)((1 - t) * 110), col.R, col.G, col.B)), null, new Point(x, y), r + t * 12, r + t * 12);
+            }
+            dc.DrawEllipse(B(Color.FromArgb(0x38, col.R, col.G, col.B)), null, new Point(x, y), r + 4, r + 4);
+            dc.DrawEllipse(B(col), null, new Point(x, y), r, r);
+        }
+    }
+
+    private FormattedText VolumeFigure(string text)
+    {
+        if (_volFigure is not null && _volFigureText == text) return _volFigure;
+        _volFigure = new FormattedText(text, System.Globalization.CultureInfo.CurrentUICulture, FlowDirection.LeftToRight,
+            new Typeface(new FontFamily("Segoe UI Variable Display, Segoe UI"), FontStyles.Normal, FontWeights.Bold, FontStretches.Normal),
+            52, _volumeBrush, _text.PixelsPerDip);
+        _volFigureText = text;
+        return _volFigure;
+    }
+
+    private Brush Glow(Color c)
+    {
+        if (_glows.TryGetValue(c, out var b)) return b;
+        var g = new RadialGradientBrush(Color.FromArgb(0x42, c.R, c.G, c.B), Color.FromArgb(0, c.R, c.G, c.B))
+        {
+            Center = new Point(0.32, 0.4), GradientOrigin = new Point(0.32, 0.4), RadiusX = 0.5, RadiusY = 0.5,
+        };
+        g.Freeze();
+        _glows[c] = g;
+        return g;
+    }
     private void DrawShadow(DrawingContext dc, Rect shape, double r)
     {
         // A few soft layers instead of a blur effect: costs almost nothing to redraw each frame.
@@ -516,15 +623,15 @@ public sealed class IslandView : FrameworkElement, IFrameAnimated
         }
     }
 
-    private void DrawDot(DrawingContext dc, Point at, Color color, bool pulse)
+    private void DrawDot(DrawingContext dc, Point at, Color color, bool pulse, double size = 4)
     {
         if (pulse && !ThemeService.ReduceMotion)
         {
             double t = (FrameTicker.Now % 1.8) / 1.8;
             byte ha = (byte)((1 - t) * 90);
-            dc.DrawEllipse(B(Color.FromArgb(ha, color.R, color.G, color.B)), null, at, 4 + t * 7, 4 + t * 7);
+            dc.DrawEllipse(B(Color.FromArgb(ha, color.R, color.G, color.B)), null, at, size + t * size * 1.75, size + t * size * 1.75);
         }
-        dc.DrawEllipse(B(color), null, at, 4, 4);
+        dc.DrawEllipse(B(color), null, at, size, size);
     }
 
     private void DrawBars(DrawingContext dc, Rect area, Color color)
@@ -607,19 +714,31 @@ public sealed class IslandView : FrameworkElement, IFrameAnimated
 
     private void BuildPaints()
     {
+        // Water: violet into magenta into pink across, fading into the island below.
         _waterFront = Freeze(new LinearGradientBrush(new GradientStopCollection
         {
-            new(Color.FromArgb(0xA8, 0x8B, 0x76, 0xEC), 0),
-            new(Color.FromArgb(0x58, 0x5B, 0x45, 0xC4), 0.5),
-            new(Color.FromArgb(0x0A, 0x2C, 0x1F, 0x70), 1),
-        }, 90));
-        _waterBack = Freeze(new LinearGradientBrush(Color.FromArgb(0x48, 0x6E, 0x56, 0xCF), Color.FromArgb(0x00, 0x6E, 0x56, 0xCF), 90));
+            new(Color.FromArgb(0xC8, 0x6D, 0x4D, 0xFF), 0),
+            new(Color.FromArgb(0xC8, 0xA9, 0x4D, 0xFF), 0.55),
+            new(Color.FromArgb(0xC8, 0xFF, 0x4F, 0xA3), 1),
+        }, new Point(0, 0), new Point(1, 0)));
+        _waterBack = Freeze(new LinearGradientBrush(new GradientStopCollection
+        {
+            new(Color.FromArgb(0x50, 0x4F, 0x8B, 0xFF), 0),
+            new(Color.FromArgb(0x50, 0x8F, 0x5C, 0xFF), 1),
+        }, new Point(0, 0), new Point(1, 0)));
+        _waterDepth = Freeze(new LinearGradientBrush(Color.FromArgb(0x00, Fill.R, Fill.G, Fill.B), Color.FromArgb(0xE6, Fill.R, Fill.G, Fill.B), 90));
+        _graphFade = Freeze(new LinearGradientBrush(new GradientStopCollection
+        {
+            new(Color.FromArgb(0x00, 0, 0, 0), 0),
+            new(Color.FromArgb(0xFF, 0, 0, 0), 0.16),
+        }, new Point(0, 0), new Point(1, 0)));
         _miniFront = _waterFront;
         _miniBack = _waterBack;
-        _waterHighlight = new Pen(B(Color.FromArgb(0x90, 0xD6, 0xCC, 0xFF)), 1.4) { LineJoin = PenLineJoin.Round };
+        _waterHighlight = new Pen(Freeze(new LinearGradientBrush(Color.FromArgb(0xB0, 0xC9, 0xB8, 0xFF), Color.FromArgb(0xD0, 0xFF, 0xC2, 0xE0), 0)), 1.5) { LineJoin = PenLineJoin.Round };
         _waterHighlight.Freeze();
-        _borderPen = new Pen(B(Color.FromArgb(0x1E, 0xFF, 0xFF, 0xFF)), 1);
+        _borderPen = new Pen(Freeze(new LinearGradientBrush(Color.FromArgb(0x40, 0xFF, 0xFF, 0xFF), Color.FromArgb(0x0C, 0xFF, 0xFF, 0xFF), 90)), 1);
         _borderPen.Freeze();
+        _volumeBrush = Freeze(new LinearGradientBrush(Colors.White, Color.FromRgb(0xD4, 0xC6, 0xFF), 90));
     }
 
     private static readonly Dictionary<Color, SolidColorBrush> BrushCache = new();

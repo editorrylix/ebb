@@ -21,6 +21,7 @@ public sealed class WaterSurface
     private readonly List<Glow> _glows = new();
     private double _time;
     private double _ambient;
+    private double[]? _profile;
 
     /// <summary>Target loudness of the ambient swell, 0..1.</summary>
     public double AmbientTarget { get; set; }
@@ -34,6 +35,19 @@ public sealed class WaterSurface
                 if (Math.Abs(_height[i]) > 0.0015 || Math.Abs(_velocity[i]) > 0.01) return false;
             return true;
         }
+    }
+
+    /// <summary>
+    /// Gives the surface a shape: values (0..1, oldest first) set the water level across the width,
+    /// so the surface doubles as a history graph. Pass null for a flat level.
+    /// </summary>
+    public void SetProfile(double[]? levels) => _profile = levels;
+
+    /// <summary>Y of the surface at <paramref name="u"/> (0..1) for the last drawn bounds.</summary>
+    public double SurfaceAt(double u, Rect bounds, double level, double amplitude)
+    {
+        double baseY = bounds.Bottom - Math.Clamp(level, 0, 1) * bounds.Height;
+        return SurfaceY(Math.Clamp(u, 0, 1), bounds, baseY, amplitude, 0, 1, 1);
     }
 
     /// <summary>Drops a ripple at <paramref name="x"/> (0..1) with the given strength (0..1).</summary>
@@ -122,6 +136,15 @@ public sealed class WaterSurface
                        + Math.Sin(u * 12.7 - _time * 1.3 * direction + phase * 2) * 0.3
                        + Math.Sin(u * 3.3 + _time * 0.7 + phase) * 0.35;
         double calm = 0.55 + _ambient * 0.75;
+        if (_profile is { Length: > 1 } p)
+        {
+            double pi = u * (p.Length - 1);
+            int p0 = (int)Math.Floor(pi);
+            int p1 = Math.Min(p.Length - 1, p0 + 1);
+            double pf = pi - p0;
+            double lvl = p[p0] * (1 - pf) + p[p1] * pf;
+            baseY = bounds.Bottom - Math.Clamp(lvl, 0, 1) * bounds.Height;
+        }
         return baseY + (swell * calm + ripple * 9) * amplitude;
     }
 

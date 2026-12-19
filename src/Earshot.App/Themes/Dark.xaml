@@ -1,37 +1,58 @@
-<!-- Dark palette: warm charcoal rather than pure black, so cards still read as layers. -->
+<!-- Dark palette. Keys must match Light.xaml exactly; ThemeService swaps one for the other.
+     Glass look: deep near-black with a vivid aurora behind; surfaces are faint white glass
+     with a light-catching top edge. -->
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-    <Color x:Key="C.Accent">#8B74FF</Color>
-    <SolidColorBrush x:Key="Window" Color="#09090B"/>
-    <SolidColorBrush x:Key="Sidebar" Color="#0E0E10"/>
-    <SolidColorBrush x:Key="Surface" Color="#151517"/>
-    <SolidColorBrush x:Key="SurfaceSunken" Color="#101012"/>
-    <SolidColorBrush x:Key="Hover" Color="#10FFFFFF"/>
-    <SolidColorBrush x:Key="Pressed" Color="#1CFFFFFF"/>
-    <SolidColorBrush x:Key="Border" Color="#232326"/>
-    <SolidColorBrush x:Key="BorderStrong" Color="#303034"/>
-    <SolidColorBrush x:Key="Text" Color="#FAFAFA"/>
-    <SolidColorBrush x:Key="Text2" Color="#A1A1AA"/>
-    <SolidColorBrush x:Key="Text3" Color="#6B6B74"/>
-    <SolidColorBrush x:Key="Accent" Color="#8B74FF"/>
+    <Color x:Key="C.Accent">#8F70FF</Color>
+    <Color x:Key="C.Aurora1">#6A3DFF</Color>
+    <Color x:Key="C.Aurora2">#E0338F</Color>
+    <Color x:Key="C.Aurora3">#1F8CFF</Color>
+    <Color x:Key="C.Aurora4">#FF7A2E</Color>
+    <Color x:Key="C.AuroraClear">#006A3DFF</Color>
+    <sys:Double x:Key="AuroraOpacity" xmlns:sys="clr-namespace:System;assembly=mscorlib">0.34</sys:Double>
+
+    <SolidColorBrush x:Key="Window" Color="#08070D"/>
+    <SolidColorBrush x:Key="Sidebar" Color="#0AFFFFFF"/>
+    <SolidColorBrush x:Key="Surface" Color="#0FFFFFFF"/>
+    <SolidColorBrush x:Key="SurfaceSolid" Color="#17151F"/>
+    <SolidColorBrush x:Key="SurfaceSunken" Color="#0DFFFFFF"/>
+    <SolidColorBrush x:Key="Hover" Color="#12FFFFFF"/>
+    <SolidColorBrush x:Key="Pressed" Color="#1FFFFFFF"/>
+    <SolidColorBrush x:Key="Border" Color="#1FFFFFFF"/>
+    <SolidColorBrush x:Key="BorderStrong" Color="#33FFFFFF"/>
+    <LinearGradientBrush x:Key="GlassEdge" StartPoint="0,0" EndPoint="0,1">
+        <GradientStop Color="#38FFFFFF" Offset="0"/>
+        <GradientStop Color="#14FFFFFF" Offset="0.45"/>
+        <GradientStop Color="#0AFFFFFF" Offset="1"/>
+    </LinearGradientBrush>
+    <SolidColorBrush x:Key="Text" Color="#F6F5FF"/>
+    <SolidColorBrush x:Key="Text2" Color="#A9A6C0"/>
+    <SolidColorBrush x:Key="Text3" Color="#6C6985"/>
+    <SolidColorBrush x:Key="Accent" Color="#9B7BFF"/>
+    <LinearGradientBrush x:Key="AccentGradient" StartPoint="0,0" EndPoint="1,1">
+        <GradientStop Color="#7A5CFF" Offset="0"/>
+        <GradientStop Color="#B44DFF" Offset="0.55"/>
+        <GradientStop Color="#FF4FA3" Offset="1"/>
+    </LinearGradientBrush>
     <SolidColorBrush x:Key="AccentText" Color="#FFFFFF"/>
-    <SolidColorBrush x:Key="AccentSoft" Color="#1D1838"/>
-    <SolidColorBrush x:Key="AccentBorder" Color="#3B3080"/>
-    <SolidColorBrush x:Key="Success" Color="#3DD68C"/>
-    <SolidColorBrush x:Key="SuccessSoft" Color="#0F2A1C"/>
-    <SolidColorBrush x:Key="Warning" Color="#F1B54A"/>
-    <SolidColorBrush x:Key="WarningSoft" Color="#2A2112"/>
-    <SolidColorBrush x:Key="Danger" Color="#FF6369"/>
-    <SolidColorBrush x:Key="Track" Color="#27272A"/>
-    <SolidColorBrush x:Key="Inverse" Color="#FAFAFA"/>
-    <SolidColorBrush x:Key="InverseText" Color="#09090B"/>
-    <SolidColorBrush x:Key="Scrim" Color="#66000000"/>
+    <SolidColorBrush x:Key="AccentSoft" Color="#267A5CFF"/>
+    <SolidColorBrush x:Key="AccentBorder" Color="#667A5CFF"/>
+    <SolidColorBrush x:Key="Success" Color="#2EE59D"/>
+    <SolidColorBrush x:Key="SuccessSoft" Color="#1F2EE59D"/>
+    <SolidColorBrush x:Key="Warning" Color="#FFB547"/>
+    <SolidColorBrush x:Key="WarningSoft" Color="#24FFB547"/>
+    <SolidColorBrush x:Key="Danger" Color="#FF5C8A"/>
+    <SolidColorBrush x:Key="Track" Color="#24FFFFFF"/>
+    <SolidColorBrush x:Key="Inverse" Color="#F6F5FF"/>
+    <SolidColorBrush x:Key="InverseText" Color="#08070D"/>
+    <SolidColorBrush x:Key="Scrim" Color="#80000000"/>
     <SolidColorBrush x:Key="ScrollThumbFill" Color="#30FFFFFF"/>
-    <SolidColorBrush x:Key="Footstep" Color="#EFAE4C"/>
-    <SolidColorBrush x:Key="Voice" Color="#2DBDB9"/>
-    <SolidColorBrush x:Key="Utility" Color="#6A95EC"/>
-    <SolidColorBrush x:Key="Impact" Color="#EC6A8C"/>
-    <DropShadowEffect x:Key="CardShadow" Color="#000000" BlurRadius="18" ShadowDepth="2" Direction="270" Opacity="0.25"/>
-    <DropShadowEffect x:Key="PopupShadow" Color="#000000" BlurRadius="28" ShadowDepth="8" Direction="270" Opacity="0.45"/>
-    <DropShadowEffect x:Key="IslandShadow" Color="#000000" BlurRadius="34" ShadowDepth="10" Direction="270" Opacity="0.5"/>
+    <SolidColorBrush x:Key="Footstep" Color="#FFA51F"/>
+    <SolidColorBrush x:Key="Voice" Color="#22E1F0"/>
+    <SolidColorBrush x:Key="Utility" Color="#5C92FF"/>
+    <SolidColorBrush x:Key="Impact" Color="#FF4F8B"/>
+    <DropShadowEffect x:Key="CardShadow" Color="#000000" BlurRadius="30" ShadowDepth="8" Direction="270" Opacity="0.35"/>
+    <DropShadowEffect x:Key="PopupShadow" Color="#000000" BlurRadius="34" ShadowDepth="10" Direction="270" Opacity="0.55"/>
+    <DropShadowEffect x:Key="IslandShadow" Color="#000000" BlurRadius="40" ShadowDepth="12" Direction="270" Opacity="0.6"/>
+    <DropShadowEffect x:Key="AccentGlow" Color="#9B4DFF" BlurRadius="22" ShadowDepth="3" Direction="270" Opacity="0.6"/>
 </ResourceDictionary>

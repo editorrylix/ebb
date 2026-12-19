@@ -99,6 +99,23 @@
             <ColumnDefinition Width="*"/>
         </Grid.ColumnDefinitions>
 
+        <!-- Aurora: a few soft colour fields behind everything. Static and cached as one bitmap,
+             so it costs nothing per frame; the translucent cards and sidebar let it glow through. -->
+        <Canvas Grid.ColumnSpan="2" IsHitTestVisible="False" ClipToBounds="True" Opacity="{DynamicResource AuroraOpacity}">
+            <Canvas.CacheMode><BitmapCache RenderAtScale="0.5"/></Canvas.CacheMode>
+            <Ellipse Canvas.Left="-260" Canvas.Top="-320" Width="900" Height="760">
+                <Ellipse.Fill><RadialGradientBrush><GradientStop Color="{DynamicResource C.Aurora1}" Offset="0"/><GradientStop Color="{DynamicResource C.AuroraClear}" Offset="1"/></RadialGradientBrush></Ellipse.Fill>
+            </Ellipse>
+            <Ellipse Canvas.Left="620" Canvas.Top="-280" Width="820" Height="700">
+                <Ellipse.Fill><RadialGradientBrush><GradientStop Color="{DynamicResource C.Aurora2}" Offset="0"/><GradientStop Color="{DynamicResource C.AuroraClear}" Offset="1"/></RadialGradientBrush></Ellipse.Fill>
+            </Ellipse>
+            <Ellipse Canvas.Left="180" Canvas.Top="380" Width="900" Height="720">
+                <Ellipse.Fill><RadialGradientBrush><GradientStop Color="{DynamicResource C.Aurora3}" Offset="0"/><GradientStop Color="{DynamicResource C.AuroraClear}" Offset="1"/></RadialGradientBrush></Ellipse.Fill>
+            </Ellipse>
+            <Ellipse Canvas.Left="900" Canvas.Top="420" Width="700" Height="620">
+                <Ellipse.Fill><RadialGradientBrush><GradientStop Color="{DynamicResource C.Aurora4}" Offset="0"/><GradientStop Color="{DynamicResource C.AuroraClear}" Offset="1"/></RadialGradientBrush></Ellipse.Fill>
+            </Ellipse>
+        </Canvas>
         <!-- ================================================================ Sidebar -->
         <Border Background="{DynamicResource Sidebar}" BorderBrush="{DynamicResource Border}" BorderThickness="0,0,1,0">
             <DockPanel Margin="14,0,14,14">
@@ -873,7 +890,7 @@
         <!-- ================================================================ Preset editor drawer -->
         <Grid Grid.ColumnSpan="2" Visibility="{Binding IsEditorOpen, Converter={StaticResource BoolToVisibility}}">
             <Border Background="{DynamicResource Scrim}" MouseDown="EditorBackdrop_MouseDown"/>
-            <Border x:Name="Drawer" Width="400" HorizontalAlignment="Right" Background="{DynamicResource Surface}"
+            <Border x:Name="Drawer" Width="400" HorizontalAlignment="Right" Background="{DynamicResource SurfaceSolid}"
                     BorderBrush="{DynamicResource Border}" BorderThickness="1,0,0,0" Effect="{DynamicResource PopupShadow}"
                     DataContext="{Binding EditingPreset}">
                 <Border.RenderTransform>

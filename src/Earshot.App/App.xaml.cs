@@ -16,6 +16,7 @@ public partial class App : Application
 
     private Mutex? _mutex;
     private EventWaitHandle? _showEvent;
+    private string _showEventName = ShowEventName;
     private SettingsStore _store = null!;
     private AppSettings _settings = null!;
     private AdaptiveAudioEngine? _engine;
@@ -29,11 +30,17 @@ public partial class App : Application
 
     protected override void OnStartup(StartupEventArgs e)
     {
-        // One Earshot at a time: a second launch just brings the first one forward.
-        _mutex = new Mutex(true, MutexName, out bool first);
+        // One Earshot at a time: a second launch just brings the first one forward. A run against
+        // a separate --data folder is its own instance, so demos and tests never disturb the real one.
+        int dataIndex = Array.FindIndex(e.Args, a => a.Equals("--data", StringComparison.OrdinalIgnoreCase));
+        string instance = dataIndex >= 0 && dataIndex + 1 < e.Args.Length
+            ? "." + (uint)StringComparer.OrdinalIgnoreCase.GetHashCode(Path.GetFullPath(e.Args[dataIndex + 1]))
+            : "";
+        _showEventName = ShowEventName + instance;
+        _mutex = new Mutex(true, MutexName + instance, out bool first);
         if (!first)
         {
-            try { EventWaitHandle.OpenExisting(ShowEventName).Set(); } catch (WaitHandleCannotBeOpenedException) { }
+            try { EventWaitHandle.OpenExisting(_showEventName).Set(); } catch (WaitHandleCannotBeOpenedException) { }
             Shutdown();
             return;
         }
@@ -82,7 +89,7 @@ public partial class App : Application
         _island.Configure(_settings.IslandMode, _settings.IslandPosition);
         _viewModel.IslandSettingsChanged += (_, _) => _island.Configure(_settings.IslandMode, _settings.IslandPosition);
 
-        _showEvent = new EventWaitHandle(false, EventResetMode.AutoReset, ShowEventName);
+        _showEvent = new EventWaitHandle(false, EventResetMode.AutoReset, _showEventName);
         var listener = new Thread(() =>
         {
             while (_showEvent.WaitOne())
