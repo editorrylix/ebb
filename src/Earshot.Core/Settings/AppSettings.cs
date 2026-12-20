@@ -69,7 +69,7 @@ public sealed class AppSettings
     /// <summary>"system", "light" or "dark".</summary>
     public string Theme { get; set; } = "system";
 
-    /// <summary>Where the floating island sits: docked "top" or "bottom", or "free" wherever it was dragged.</summary>
+    /// <summary>Where the floating island sits: docked to the "top", "bottom", "left" or "right" edge, or "free" wherever it was dragged.</summary>
     public string IslandPosition { get; set; } = "top";
 
     /// <summary>
@@ -142,7 +142,7 @@ public sealed class AppSettings
         if (ForcePresetId is not null && Presets.All(p => p.Id != ForcePresetId)) ForcePresetId = null;
 
         if (Theme is not ("system" or "light" or "dark")) Theme = "system";
-        if (IslandPosition is not ("top" or "bottom" or "free")) IslandPosition = "top";
+        if (IslandPosition is not ("top" or "bottom" or "left" or "right" or "free")) IslandPosition = "top";
         if (IslandX is { } ix && (double.IsNaN(ix) || double.IsInfinity(ix))) IslandX = null;
         if (IslandY is { } iy && (double.IsNaN(iy) || double.IsInfinity(iy))) IslandY = null;
         if (IslandMode is not ("always" or "activity" or "off")) IslandMode = "always";

@@ -7,6 +7,16 @@ $root = Split-Path $PSScriptRoot -Parent
 $outDir = Join-Path $root 'src\Earshot.App\Icons'
 New-Item -ItemType Directory -Force $outDir | Out-Null
 $inv = [Globalization.CultureInfo]::InvariantCulture
+# Each <path> starts fresh, but joined into one path a leading relative "m" would move relative to the
+# previous part. Make the first move absolute; numbers that follow it stay relative lines ("l").
+function Get-AbsoluteStart([string]$d) {
+    $d = $d.Trim()
+    $m = [regex]::Match($d, '^m\s*(-?(?:\d*\.)?\d+)[\s,]*(-?(?:\d*\.)?\d+)(.*)$', 'Singleline')
+    if (-not $m.Success) { return $d }
+    $rest = $m.Groups[3].Value
+    $sep = if ($rest -match '^[\s,]*[-\d.]') { 'l' + $rest.TrimStart(' ', ',') } else { $rest }
+    return "M$($m.Groups[1].Value) $($m.Groups[2].Value)$sep"
+}
 
 function Get-Text([string]$url) {
     try { return (Invoke-WebRequest -UseBasicParsing -Uri $url -TimeoutSec 20).Content } catch { return $null }
@@ -80,7 +90,7 @@ $($entries -join "`n")
 
 # ------------------------------------------------------------------ interface icons (Lucide, 24x24 strokes)
 $lucide = 'house', 'gamepad-2', 'sliders-horizontal', 'music', 'settings', 'footprints', 'mic', 'rotate-ccw', 'flame',
-          'lock', 'lock-open', 'pause', 'play', 'skip-back', 'skip-forward', 'volume-2', 'volume-1', 'headphones',
+          'lock', 'lock-open', 'shuffle', 'repeat', 'repeat-1', 'pause', 'play', 'skip-back', 'skip-forward', 'volume-2', 'volume-1', 'headphones',
           'plus', 'search', 'trash-2', 'x', 'check', 'chevron-down', 'sparkles', 'zap', 'radio', 'audio-lines',
           'arrow-up-right', 'keyboard', 'monitor', 'bell', 'info', 'triangle-alert', 'power', 'eye', 'activity'
 
@@ -97,7 +107,7 @@ foreach ($name in $lucide) {
         $attrs = @{}
         foreach ($a in [regex]::Matches($m.Groups[2].Value, '([a-z0-9\-]+)="([^"]*)"')) { $attrs[$a.Groups[1].Value] = $a.Groups[2].Value }
         switch ($tag) {
-            'path' { $parts.Add($attrs['d']) }
+            'path' { $parts.Add((Get-AbsoluteStart ([string]$attrs['d']))) } # each <path> starts fresh: a leading relative move is absolute
             'line' { $parts.Add("M$($attrs['x1']) $($attrs['y1'])L$($attrs['x2']) $($attrs['y2'])") }
             'polyline' { $pts = ($attrs['points'].Trim() -split '[\s,]+'); $s = "M$($pts[0]) $($pts[1])"; for ($i = 2; $i -lt $pts.Count; $i += 2) { $s += "L$($pts[$i]) $($pts[$i+1])" }; $parts.Add($s) }
             'polygon' { $pts = ($attrs['points'].Trim() -split '[\s,]+'); $s = "M$($pts[0]) $($pts[1])"; for ($i = 2; $i -lt $pts.Count; $i += 2) { $s += "L$($pts[$i]) $($pts[$i+1])" }; $parts.Add($s + 'Z') }

@@ -10,6 +10,9 @@ using Earshot.Core.Engine;
 
 namespace Earshot.App.Island;
 
+/// <summary>The screen edge the island hangs from, or None while it floats.</summary>
+public enum IslandDock { None, Top, Bottom, Left, Right }
+
 /// <summary>
 /// The floating island: a black pill at the top of the screen that behaves like a Dynamic Island.
 /// It shows music as a mini player (artwork, title, bars tinted from the cover), the game Earshot
@@ -50,7 +53,7 @@ public sealed class OverlayIsland : FrameworkElement, IFrameAnimated
     private CueEvent? _cue;
     private double _cueAt = double.NegativeInfinity;
     private Rect _pill;
-    private Rect _rPrev, _rPlay, _rNext, _rLogo;
+    private Rect _rPrev, _rPlay, _rNext, _rLogo, _rShuffle, _rRepeat, _rSeek, _rHold;
     private string? _pressed;
     private string? _gameIconId;
     private ImageSource? _gameIcon;
@@ -75,15 +78,24 @@ public sealed class OverlayIsland : FrameworkElement, IFrameAnimated
     /// <summary>Test hook: keep the island open as if the pointer were resting on it.</summary>
     public static bool ForceExpanded { get; set; }
 
-    /// <summary>Docked to the top edge: it hangs from the screen like a notch. Otherwise it floats as a capsule.</summary>
-    public bool Notch
+    /// <summary>
+    /// The screen edge it hangs from like a notch (concave shoulders melting into that edge), or
+    /// <see cref="IslandDock.None"/> to float as a capsule. Content always stays upright.
+    /// </summary>
+    public IslandDock Dock
     {
-        get => _notchDock;
-        set { _notchDock = value; Wake(); }
+        get => _dock;
+        set
+        {
+            if (_dock == value) return;
+            _dock = value;
+            Wake();
+            InvalidateVisual();
+        }
     }
-    private bool _notchDock = true;
+    private IslandDock _dock = IslandDock.Top;
 
-    /// <summary>Opens upward (docked at the bottom, or floating low on a screen) instead of downward.</summary>
+    /// <summary>Floating low on a screen: opens upward instead of downward.</summary>
     public bool GrowUp
     {
         get => _growUp;
@@ -91,12 +103,20 @@ public sealed class OverlayIsland : FrameworkElement, IFrameAnimated
     }
     private bool _growUp;
 
+    private bool OnSide => _dock is IslandDock.Left or IslandDock.Right && !_dragging;
+
+    /// <summary>The compact island as an upright tab on a left or right edge.</summary>
+    public const double TabWidth = 40, TabHeight = 92;
+
     /// <summary>The pill is being dragged: carries the cursor in screen DIPs.</summary>
     public event EventHandler<Point>? DragStarted;
     public event EventHandler<Point>? DragMoved;
     public event EventHandler<Point>? DragEnded;
 
     public bool IsDragging => _dragging;
+
+    /// <summary>The Hold button: hold the music right down (clutch) until pressed again.</summary>
+    public event EventHandler? HoldRequested;
 
     private const double DragThreshold = 5;
     private readonly Spring _notch = new(0.3, 0.9, 1);
@@ -139,6 +159,9 @@ public sealed class OverlayIsland : FrameworkElement, IFrameAnimated
         _presence.Snap(0);
         _expanded = false;
         Wake();
+        // Come back on our own when the suppression ends: nothing else may change to wake us, and without
+        // this the island stayed gone (e.g. after closing the dashboard to the tray).
+        FrameTicker.RequestAfter(this, seconds + 0.02);
     }
 
     private void OnChanged(object? sender, EventArgs e) => Wake();
@@ -196,6 +219,9 @@ public sealed class OverlayIsland : FrameworkElement, IFrameAnimated
 
     private (double W, double H, double R) Shape(View view)
     {
+        // On a side edge the compact states become an upright tab; cards keep their shape.
+        if (OnSide && view is View.Music or View.Game or View.Ducking or View.Clutch)
+            return (TabWidth, TabHeight, TabWidth / 2);
         switch (view)
         {
             case View.Music:
@@ -218,7 +244,7 @@ public sealed class OverlayIsland : FrameworkElement, IFrameAnimated
                     _text.Get(a.Subtitle, 12, TextCache.Text, Gray, 300).WidthIncludingTrailingWhitespace);
                 return (Math.Clamp(13 + 38 + 12 + tw + 22, 250, 400), 64, 26);
             }
-            case View.Player: return (356, 246, 38);
+            case View.Player: return (380, 216, 36);
             case View.Status: return (348, 124, 32);
             default: return (140, CompactHeight, CompactHeight / 2);
         }
@@ -262,7 +288,7 @@ public sealed class OverlayIsland : FrameworkElement, IFrameAnimated
         moving |= _fade.Step(dt);
         moving |= _press.Step(dt);
         moving |= _pulse.Step(dt);
-        _notch.Target = _notchDock && !_dragging && !_growUp ? 1 : 0;
+        _notch.Target = _dock != IslandDock.None && !_dragging ? 1 : 0;
         moving |= _notch.Step(dt);
 
         if (_presence.Value <= 0.001 && _presence.Target == 0) _view = _previous = View.None;
@@ -344,31 +370,37 @@ public sealed class OverlayIsland : FrameworkElement, IFrameAnimated
         double p = _presence.Value;
         if (p < 0.004 || _view == View.None) return;
 
-        double w = _w.Value, h = _h.Value, r = Math.Min(_r.Value, h / 2);
-        double cx = ActualWidth / 2;
-        // Docked at the top it hangs from the screen edge like a notch; elsewhere it floats as a capsule,
-        // opening downward, or upward when it sits low on a screen. The notch blends in and out as it is
-        // picked up and set down, so the shape never jumps.
+        double w = _w.Value, h = _h.Value, r = Math.Min(_r.Value, Math.Min(w, h) / 2);
+        double W = ActualWidth, H = ActualHeight, cx = W / 2, cy = H / 2;
+        // Docked, it hangs from its screen edge like a notch; floating, it is a capsule that opens downward
+        // (or upward when low on a screen). The notch blends in and out as it is picked up and set down,
+        // and the pill never moves inside the window while it does, so nothing hops.
         double n = Math.Clamp(_notch.Value, 0, 1);
-        // The pill's top never moves within the window as the notch blends, so picking it up never hops.
-        double top = _growUp ? ActualHeight - Edge - h : 0;
-        _pill = new Rect(cx - w / 2, top, w, h);
+        var dock = _dragging ? IslandDock.None : _dock;
+        Point origin;
+        switch (dock)
+        {
+            case IslandDock.Bottom: _pill = new Rect(cx - w / 2, H - h, w, h); origin = new Point(cx, H); break;
+            case IslandDock.Left: _pill = new Rect(0, cy - h / 2, w, h); origin = new Point(0, cy); break;
+            case IslandDock.Right: _pill = new Rect(W - w, cy - h / 2, w, h); origin = new Point(W, cy); break;
+            case IslandDock.None when _growUp: _pill = new Rect(cx - w / 2, H - Edge - h, w, h); origin = new Point(cx, H - Edge); break;
+            default: _pill = new Rect(cx - w / 2, 0, w, h); origin = new Point(cx, 0); break;
+        }
 
         double bump = _pulse.Value * 0.006;
         double lift = _dragging ? 1.04 : 1;
         double scale = (0.6 + 0.4 * Math.Min(1, p)) * (1 - 0.03 * _press.Value) * (1 + bump) * lift;
-        dc.PushTransform(new ScaleTransform(scale, scale, cx, _growUp ? top + h : top));
+        dc.PushTransform(new ScaleTransform(scale, scale, origin.X, origin.Y));
         dc.PushOpacity(Math.Clamp(p * 1.5, 0, 1));
 
-        bool notch = n > 0.5;
-        var shape = Shape(_pill, r, n, Ripple(), FrameTicker.Now * 3.2);
+        var shape = Shape(_pill, r, n, Ripple(), FrameTicker.Now * 3.2, dock == IslandDock.None ? IslandDock.Top : dock);
         // Soft contact shadow so the island separates from light windows; cheap stacked fills, no effect.
+        // Anything past the docked edge is outside the window, so it simply isn't drawn.
         for (int i = 3; i >= 1; i--)
         {
             var sh = _pill;
             sh.Inflate(i * 2.2, i * 2.2);
             sh.Offset(0, 2 + i * 1.6);
-            if (notch) sh = new Rect(sh.Left, 0, sh.Width, sh.Bottom);
             if (_dragging) sh.Offset(0, 3); // carried: the shadow falls a little further
             dc.DrawRoundedRectangle(B(Color.FromArgb((byte)(18 / i), 0, 0, 0)), null, sh, r + i * 2.2, r + i * 2.2);
         }
@@ -389,14 +421,28 @@ public sealed class OverlayIsland : FrameworkElement, IFrameAnimated
     /// the screen edge. Floating: a capsule. Either way the bottom edge is liquid: while sound plays
     /// it ripples and swells with the level, calm at the corners and liveliest in the middle.
     /// </summary>
-    private static Geometry Shape(Rect s, double r, double notchAmount, double amp, double phase)
+    private static Geometry Shape(Rect actual, double r, double notchAmount, double amp, double phase, IslandDock edge)
     {
+        // Built in one canonical frame, hanging from the top (flat edge at y = 0, liquid edge at the bottom),
+        // then mapped onto the edge it is docked to. Sideways the frame is transposed, so the outline turns
+        // while the content drawn inside stays upright.
+        bool sideways = edge is IslandDock.Left or IslandDock.Right;
+        var s = new Rect(0, 0, sideways ? actual.Height : actual.Width, sideways ? actual.Width : actual.Height);
         // notchAmount 1 = full notch shoulders, 0 = capsule. Through 0.5 both are square-cornered, so the
-        // blend is continuous: shoulders shrink to nothing, then the top corners round off.
+        // blend is continuous: shoulders shrink to nothing, then the corners round off.
         bool notch = notchAmount >= 0.5;
         double f = notch ? Math.Min(10, s.Height / 3) * (2 * notchAmount - 1) : 0;
         double rt = notch ? 0 : r * (1 - 2 * notchAmount);
-        var g = new StreamGeometry();
+        var g = new StreamGeometry
+        {
+            Transform = edge switch
+            {
+                IslandDock.Bottom => new MatrixTransform(1, 0, 0, -1, actual.Left, actual.Bottom),
+                IslandDock.Left => new MatrixTransform(0, 1, 1, 0, actual.Left, actual.Top),
+                IslandDock.Right => new MatrixTransform(0, 1, -1, 0, actual.Right, actual.Top),
+                _ => new MatrixTransform(1, 0, 0, 1, actual.Left, actual.Top),
+            },
+        };
         using (var c = g.Open())
         {
             double x = s.Left, right = s.Right, top = s.Top, b = s.Bottom;
@@ -461,6 +507,13 @@ public sealed class OverlayIsland : FrameworkElement, IFrameAnimated
         double s = 0.94 + 0.06 * alpha;
         dc.PushOpacity(alpha);
         dc.PushTransform(new ScaleTransform(s, s, _pill.Left + _pill.Width / 2, _pill.Top + _pill.Height / 2));
+        if (OnSide && view is View.Music or View.Game or View.Ducking or View.Clutch)
+        {
+            DrawTab(dc, view);
+            dc.Pop();
+            dc.Pop();
+            return;
+        }
         switch (view)
         {
             case View.Music: DrawMusic(dc); break;
@@ -600,9 +653,9 @@ public sealed class OverlayIsland : FrameworkElement, IFrameAnimated
         // The cover's colours bloom softly behind it: the artwork shrunk to a few pixels and stretched.
         if (np.Artwork is BitmapSource art && Glow(art) is { } glow)
         {
-            var area = new Rect(s.Left - 20, T - 10, s.Width + 40, 190);
+            var area = new Rect(s.Left - 40, T - 40, 260, 180);
             dc.PushTransform(new MatrixTransform(area.Width, 0, 0, area.Height, area.Left, area.Top));
-            dc.PushOpacity(0.55);
+            dc.PushOpacity(0.5);
             dc.PushOpacityMask(GlowMask);
             dc.DrawDrawing(glow);
             dc.Pop();
@@ -610,39 +663,58 @@ public sealed class OverlayIsland : FrameworkElement, IFrameAnimated
             dc.Pop();
         }
 
-        var cover = new Rect(mid - 44, T + 22, 88, 88);
-        DrawArt(dc, cover, 20);
+        // ── Track: cover, title and artist on the left; the app it plays in and its live level on the right.
+        var cover = new Rect(L, T + 20, 60, 60);
+        DrawArt(dc, cover, 16);
+        double tx = cover.Right + 14, tmax = Math.Max(20, R - 34 - tx);
+        var title = _text.Get(np.Title ?? "", 15.5, TextCache.TextSemi, Colors.White, tmax);
+        var artist = _text.Get(np.Artist ?? "", 13, TextCache.Text, Gray, tmax);
+        double ty = cover.Top + (cover.Height - title.Height - artist.Height - 2) / 2;
+        dc.DrawText(title, new Point(tx, ty));
+        dc.DrawText(artist, new Point(tx, ty + title.Height + 2));
+        if (np.SourceIcon is { } src) DrawImageTile(dc, src, new Rect(R - 20, cover.Top + 4, 20, 20), 5);
+        DrawBars(dc, R, cover.Bottom - 14, 16, Tint);
 
-        // Corners: Earshot (opens the dashboard) and the app the music plays in.
-        _rLogo = new Rect(L - 6, T + 14, 32, 32);
-        DrawButtonBack(dc, _rLogo, "logo");
-        DrawImageTile(dc, Logo, new Rect(L, T + 20, 20, 20), 5);
-        if (np.SourceIcon is { } src) DrawImageTile(dc, src, new Rect(R - 20, T + 20, 20, 20), 5);
+        // ── Ebb: how loud the music is and why, plus a one-tap hold (clutch).
+        double ey = T + 102;
+        var (line, why) = EbbLine(c);
+        IconGeometry.Draw(dc, c.DuckDb >= 0.75 ? Lucide.Volume1 : Lucide.Volume2, new Point(L + 7, ey), 14, B(Gray), 2);
+        _rHold = new Rect(R - 64, ey - 13, 64, 26);
+        var lineText = _text.Get(line, 12, TextCache.TextSemi, Colors.White);
+        var whyText = _text.Get(why, 12, TextCache.Text, Gray, Math.Max(10, _rHold.Left - 10 - (L + 22 + lineText.Width + 6)));
+        dc.DrawText(lineText, new Point(L + 22, ey - lineText.Height / 2));
+        dc.DrawText(whyText, new Point(L + 22 + lineText.Width + 6, ey - whyText.Height / 2));
+        bool held = c.Clutch;
+        var holdFill = held ? Color.FromArgb(0x38, 0xFF, 0x45, 0x3A) : Color.FromArgb(IsOver(_rHold) ? (byte)0x2A : (byte)0x1A, 0xFF, 0xFF, 0xFF);
+        dc.DrawRoundedRectangle(B(holdFill), null, _rHold, 13, 13);
+        var holdColor = held ? IslandController.Red : Colors.White;
+        IconGeometry.Draw(dc, held ? Lucide.Lock : Lucide.LockOpen, new Point(_rHold.Left + 17, ey), 12, B(holdColor), 2.2);
+        var holdText = _text.Get("Hold", 12, TextCache.TextSemi, holdColor);
+        dc.DrawText(holdText, new Point(_rHold.Left + 28, ey - holdText.Height / 2));
 
-        double max = s.Width - 48;
-        var title = _text.Get(np.Title ?? "", 15.5, TextCache.TextSemi, Colors.White, max);
-        var artist = _text.Get(np.Artist ?? "", 13, TextCache.Text, Gray, max);
-        dc.DrawText(title, new Point(mid - title.Width / 2, cover.Bottom + 12));
-        dc.DrawText(artist, new Point(mid - artist.Width / 2, cover.Bottom + 12 + title.Height + 1));
-
-        // Progress in the cover's colour.
-        double py = T + 174;
+        // ── Progress: click anywhere on it to jump; the times sit together at the end.
+        double py = T + 134;
         var pos = np.Position;
         var dur = np.Duration;
-        var track = new Rect(L, py - 2, R - L, 4);
-        dc.DrawRoundedRectangle(B(Color.FromArgb(0x33, 0xFF, 0xFF, 0xFF)), null, track, 2, 2);
+        var times = _text.Get(dur > TimeSpan.Zero ? $"{Time(pos)} / {Time(dur)}" : "", 11.5, TextCache.Text, Gray);
+        double barRight = R - (times.Width > 0 ? times.Width + 12 : 0);
+        bool seekHover = np.CanSeek && IsOver(_rSeek);
+        double thick = seekHover || _pressed == "seek" ? 6 : 4;
+        var track = new Rect(L, py - thick / 2, Math.Max(10, barRight - L), thick);
+        _rSeek = np.CanSeek && dur > TimeSpan.Zero ? new Rect(track.Left - 4, py - 10, track.Width + 8, 20) : Rect.Empty;
+        dc.DrawRoundedRectangle(B(Color.FromArgb(0x33, 0xFF, 0xFF, 0xFF)), null, track, thick / 2, thick / 2);
         double frac = dur > TimeSpan.Zero ? Math.Clamp(pos.TotalSeconds / dur.TotalSeconds, 0, 1) : 0;
-        if (frac > 0) dc.DrawRoundedRectangle(B(Tint), null, new Rect(L, py - 2, Math.Max(4, track.Width * frac), 4), 2, 2);
+        if (frac > 0) dc.DrawRoundedRectangle(B(Tint), null, new Rect(L, track.Top, Math.Max(thick, track.Width * frac), thick), thick / 2, thick / 2);
+        if (seekHover) dc.DrawEllipse(B(Colors.White), null, new Point(L + track.Width * frac, py), 6, 6);
+        dc.DrawText(times, new Point(R - times.Width, py - times.Height / 2));
 
-        double cy = T + 208;
-        var elapsed = _text.Get(dur > TimeSpan.Zero ? Time(pos) : "", 11.5, TextCache.Text, Gray);
-        var total = _text.Get(dur > TimeSpan.Zero ? Time(dur) : "", 11.5, TextCache.Text, Gray);
-        dc.DrawText(elapsed, new Point(L, cy - elapsed.Height / 2));
-        dc.DrawText(total, new Point(R - total.Width, cy - total.Height / 2));
-
-        _rPrev = new Rect(mid - 66 - 20, cy - 20, 40, 40);
+        // ── Controls: shuffle · previous · play · next · repeat (the outer two only when the player supports them).
+        double cy = T + 178;
+        _rPrev = new Rect(mid - 70 - 20, cy - 20, 40, 40);
         _rPlay = new Rect(mid - 23, cy - 23, 46, 46);
-        _rNext = new Rect(mid + 66 - 20, cy - 20, 40, 40);
+        _rNext = new Rect(mid + 70 - 20, cy - 20, 40, 40);
+        _rShuffle = np.CanShuffle ? new Rect(L - 8, cy - 18, 36, 36) : Rect.Empty;
+        _rRepeat = np.CanRepeat ? new Rect(R - 28, cy - 18, 36, 36) : Rect.Empty;
         DrawButtonBack(dc, _rPrev, "prev");
         DrawButtonBack(dc, _rNext, "next");
         double grow = _pressed == "play" ? 0.92 : IsOver(_rPlay) ? 1.05 : 1;
@@ -653,7 +725,74 @@ public sealed class OverlayIsland : FrameworkElement, IFrameAnimated
         if (!np.IsPlaying) playCenter.X += 1.5; // optical centre of the triangle
         IconGeometry.Fill(dc, np.IsPlaying ? Lucide.Pause : Lucide.Play, playCenter, 19, B(Ink));
         IconGeometry.Fill(dc, Lucide.SkipForward, Center(_rNext), 20, white);
+        if (!_rShuffle.IsEmpty) DrawToggle(dc, _rShuffle, "shuffle", Lucide.Shuffle, np.Shuffle, false);
+        if (!_rRepeat.IsEmpty) DrawToggle(dc, _rRepeat, "repeat", np.Repeat == RepeatMode.Track ? Lucide.Repeat1 : Lucide.Repeat, np.Repeat != RepeatMode.Off, false);
     }
+
+    /// <summary>
+    /// The compact island docked on a left or right edge: an upright tab with the subject on top
+    /// (cover, game, or what has priority) and its live state beneath (level bars, or the dip arc).
+    /// Wordless, like the compact pill; hover opens the full card.
+    /// </summary>
+    private void DrawTab(DrawingContext dc, View view)
+    {
+        var c = _controller!;
+        var s = _pill;
+        double cx = s.Left + s.Width / 2;
+        var top = new Rect(cx - 12, s.Top + 12, 24, 24);
+        double by = s.Bottom - 24;
+        switch (view)
+        {
+            case View.Music:
+                DrawArt(dc, top, 7);
+                DrawBars(dc, cx + BarsWidth / 2, by, 16, Tint);
+                break;
+            case View.Game:
+                DrawImageTile(dc, GameIcon() ?? Logo, top, 6);
+                DrawBars(dc, cx + BarsWidth / 2, by, 16, c.NowPlaying.IsPlaying ? Tint : IslandController.Green);
+                break;
+            case View.Ducking:
+            {
+                bool recent = c.InGame && _cue.HasValue && FrameTicker.Now - _cueAt < 3;
+                var color = recent ? IslandController.CueColor(_cue!.Value.Category) : Colors.White;
+                if (!c.InGame && GameIcon() is { } app) DrawImageTile(dc, app, top, 6);
+                else IconGeometry.Draw(dc, recent ? IslandController.CueIcon(_cue!.Value.Category) : Lucide.Volume1, Center(top), 16, B(color), 2.1);
+                var centre = new Point(cx, by);
+                dc.DrawEllipse(null, Pen(Color.FromArgb(0x38, 0xFF, 0xFF, 0xFF), 2.2), centre, 8.5, 8.5);
+                dc.DrawGeometry(null, Pen(color, 2.2), Arc(centre, 8.5, Math.Clamp(c.DuckDb / 24, 0.04, 0.999)));
+                break;
+            }
+            case View.Clutch:
+                IconGeometry.Draw(dc, Lucide.Lock, Center(top), 15, B(IslandController.Red), 2.2);
+                dc.DrawEllipse(null, Pen(IslandController.Red, 2.2), new Point(cx, by), 8.5, 8.5);
+                break;
+        }
+    }
+
+    private double BarsWidth => _bars.Length * 3 + (_bars.Length - 1) * 2.6;
+
+    /// <summary>A secondary control: grey when off, the cover's colour with a small dot beneath when on.</summary>
+    private void DrawToggle(DrawingContext dc, Rect r, string id, string icon, bool on, bool _)
+    {
+        DrawButtonBack(dc, r, id);
+        var color = on ? Tint : Color.FromArgb(0x9A, 0xFF, 0xFF, 0xFF);
+        IconGeometry.Draw(dc, icon, Center(r), 16, B(color), 2);
+        if (on) dc.DrawEllipse(B(color), null, new Point(r.Left + r.Width / 2, r.Bottom - 5), 1.6, 1.6);
+    }
+
+    /// <summary>"Music at 62%" and why: what has priority right now.</summary>
+    private static (string Line, string Why) EbbLine(IslandController c)
+    {
+        double duck = c.DuckDb;
+        if (c.Clutch) return ($"Music at {Percent(duck)}", "held down");
+        if (!c.Enabled) return ("Music untouched", "Ebb is paused");
+        if (duck < 0.75)
+            return ("Music at full volume", c.State == Earshot.Core.Engine.EngineState.Listening ? $"\u00B7 {c.GameName} in front" : "");
+        string who = c.InGame ? c.GameName : c.CallName ?? (c.GameName.Length > 0 ? c.GameName : "something");
+        return ($"Music at {Percent(duck)}", $"\u00B7 {who} has priority");
+    }
+
+    private static string Percent(double duckDb) => $"{Math.Pow(10, -duckDb / 20) * 100:0}%";
 
     private bool IsOver(Rect r) => IsMouseOver && r.Contains(Mouse.GetPosition(this));
 
@@ -713,7 +852,7 @@ public sealed class OverlayIsland : FrameworkElement, IFrameAnimated
         double frac = Math.Clamp(1 - duck / 30, 0.04, 1);
         var fill = duck >= 0.75 ? (_cue is { } cue && FrameTicker.Now - _cueAt < 3 ? IslandController.CueColor(cue.Category) : Colors.White) : Colors.White;
         dc.DrawRoundedRectangle(B(fill), null, new Rect(bx, my - 2.5, Math.Max(5, bw * frac), 5), 2.5, 2.5);
-        _rPrev = _rPlay = _rNext = _rLogo = Rect.Empty;
+        _rPrev = _rPlay = _rNext = _rLogo = _rShuffle = _rRepeat = _rSeek = _rHold = Rect.Empty;
     }
 
     private void DrawButtonBack(DrawingContext dc, Rect r, string id)
@@ -883,6 +1022,12 @@ public sealed class OverlayIsland : FrameworkElement, IFrameAnimated
             case "prev": _ = np?.PreviousAsync(); break;
             case "play": _ = np?.TogglePlayPauseAsync(); break;
             case "next": _ = np?.NextAsync(); break;
+            case "shuffle": _ = np?.ToggleShuffleAsync(); break;
+            case "repeat": _ = np?.CycleRepeatAsync(); break;
+            case "seek":
+                if (np is not null && _rSeek.Width > 8) _ = np.SeekAsync((pos.X - (_rSeek.Left + 4)) / (_rSeek.Width - 8));
+                break;
+            case "hold": HoldRequested?.Invoke(this, EventArgs.Empty); break;
             default: OpenRequested?.Invoke(this, ScreenRect(_pill)); break;
         }
     }
@@ -893,6 +1038,10 @@ public sealed class OverlayIsland : FrameworkElement, IFrameAnimated
         if (_rPrev.Contains(p)) return "prev";
         if (_rPlay.Contains(p)) return "play";
         if (_rNext.Contains(p)) return "next";
+        if (_rShuffle.Contains(p)) return "shuffle";
+        if (_rRepeat.Contains(p)) return "repeat";
+        if (_rSeek.Contains(p)) return "seek";
+        if (_rHold.Contains(p)) return "hold";
         if (_rLogo.Contains(p)) return "logo";
         return null;
     }

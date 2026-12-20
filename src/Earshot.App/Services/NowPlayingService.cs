@@ -12,6 +12,8 @@ namespace Earshot.App.Services;
 /// that Spotify, browsers and most players publish. Earshot only ever sends play/pause/skip when
 /// the user presses those buttons on the island; it never touches playback on its own.
 /// </summary>
+public enum RepeatMode { Off, List, Track }
+
 public sealed class NowPlayingService : IDisposable
 {
     private GlobalSystemMediaTransportControlsSessionManager? _manager;
@@ -78,6 +80,51 @@ public sealed class NowPlayingService : IDisposable
     public Task NextAsync() => Send(s => s.TrySkipNextAsync().AsTask());
     public Task PreviousAsync() => Send(s => s.TrySkipPreviousAsync().AsTask());
 
+    /// <summary>The player supports shuffle / repeat / seeking (many do not; the controls hide then).</summary>
+    public bool CanShuffle { get; private set; }
+    public bool CanRepeat { get; private set; }
+    public bool CanSeek { get; private set; }
+    public bool Shuffle { get; private set; }
+    public RepeatMode Repeat { get; private set; }
+
+    public Task ToggleShuffleAsync()
+    {
+        if (_demo) { Shuffle = !Shuffle; Changed?.Invoke(this, EventArgs.Empty); return Task.CompletedTask; }
+        bool next = !Shuffle;
+        return Send(s => s.TryChangeShuffleActiveAsync(next).AsTask());
+    }
+
+    /// <summary>Off → whole list → this track → off.</summary>
+    public Task CycleRepeatAsync()
+    {
+        var next = Repeat switch { RepeatMode.Off => RepeatMode.List, RepeatMode.List => RepeatMode.Track, _ => RepeatMode.Off };
+        if (_demo) { Repeat = next; Changed?.Invoke(this, EventArgs.Empty); return Task.CompletedTask; }
+        var mode = next switch
+        {
+            RepeatMode.List => Windows.Media.MediaPlaybackAutoRepeatMode.List,
+            RepeatMode.Track => Windows.Media.MediaPlaybackAutoRepeatMode.Track,
+            _ => Windows.Media.MediaPlaybackAutoRepeatMode.None,
+        };
+        return Send(s => s.TryChangeAutoRepeatModeAsync(mode).AsTask());
+    }
+
+    /// <summary>Jumps to <paramref name="fraction"/> (0..1) of the track.</summary>
+    public Task SeekAsync(double fraction)
+    {
+        if (_duration <= TimeSpan.Zero) return Task.CompletedTask;
+        var target = TimeSpan.FromTicks((long)(_duration.Ticks * Math.Clamp(fraction, 0, 1)));
+        // Move the bar at once; the player confirms through its timeline event.
+        _position = target;
+        _positionAt = DateTime.UtcNow;
+        Changed?.Invoke(this, EventArgs.Empty);
+        if (_demo) return Task.CompletedTask;
+        return Send(s =>
+        {
+            var start = s.GetTimelineProperties()?.StartTime ?? TimeSpan.Zero;
+            return s.TryChangePlaybackPositionAsync((start + target).Ticks).AsTask();
+        });
+    }
+
     private bool _demo;
 
     /// <summary>
@@ -113,7 +160,8 @@ public sealed class NowPlayingService : IDisposable
         Artwork = art;
         Tint = Vivid(art);
         IsPlaying = true;
-        CanSkip = true;
+        CanSkip = CanShuffle = CanRepeat = CanSeek = true;
+        Repeat = RepeatMode.List;
         SourceName = "Spotify";
         SourceIcon = Icons.BrandIcons.Tile(new[] { "spotify" });
         _duration = TimeSpan.FromSeconds(215);
@@ -206,6 +254,16 @@ public sealed class NowPlayingService : IDisposable
             var info = session.GetPlaybackInfo();
             bool playing = info?.PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing;
             CanSkip = info?.Controls?.IsNextEnabled ?? false;
+            CanShuffle = info?.Controls?.IsShuffleEnabled ?? false;
+            CanRepeat = info?.Controls?.IsRepeatEnabled ?? false;
+            CanSeek = info?.Controls?.IsPlaybackPositionEnabled ?? false;
+            Shuffle = info?.IsShuffleActive ?? false;
+            Repeat = info?.AutoRepeatMode switch
+            {
+                Windows.Media.MediaPlaybackAutoRepeatMode.List => RepeatMode.List,
+                Windows.Media.MediaPlaybackAutoRepeatMode.Track => RepeatMode.Track,
+                _ => RepeatMode.Off,
+            };
             var props = await session.TryGetMediaPropertiesAsync();
             if (version != _refreshVersion || _disposed) return;
 

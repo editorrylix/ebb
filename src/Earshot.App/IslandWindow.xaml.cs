@@ -58,6 +58,7 @@ public partial class IslandWindow : Window, IFrameAnimated
         Island.DragStarted += (_, cursor) => BeginDrag(cursor);
         Island.DragMoved += (_, cursor) => MoveDrag(cursor);
         Island.DragEnded += (_, cursor) => EndDrag(cursor);
+        Island.HoldRequested += (_, _) => HoldRequested?.Invoke(this, EventArgs.Empty);
 
         SourceInitialized += (_, _) =>
         {
@@ -91,6 +92,9 @@ public partial class IslandWindow : Window, IFrameAnimated
     /// <summary>The user moved the island: dock ("top", "bottom" or "free") and anchor in screen DIPs.</summary>
     public event EventHandler<(string Dock, Point Anchor)>? PlacementChanged;
 
+    /// <summary>The island's Hold button was pressed.</summary>
+    public event EventHandler? HoldRequested;
+
     /// <summary>Hides the pill while the dashboard morphs out of it.</summary>
     public void Suppress(double seconds) => Island.Suppress(seconds);
 
@@ -98,7 +102,7 @@ public partial class IslandWindow : Window, IFrameAnimated
     public void Configure(string mode, string dock, Point? saved)
     {
         _mode = mode;
-        _dock = dock is "top" or "bottom" or "free" ? dock : "top";
+        _dock = dock is "top" or "bottom" or "left" or "right" or "free" ? dock : "top";
         _saved = saved;
         Island.OverlayMode = mode;
         Place();
@@ -121,11 +125,20 @@ public partial class IslandWindow : Window, IFrameAnimated
     /// <summary>Where the resting pill sits on screen (DIPs), for the dashboard to grow from and pour back into.</summary>
     public Rect HomePill()
     {
-        const double w = 190;
-        return new Rect(_anchor.X - w / 2, _anchor.Y, w, OverlayIsland.CompactHeight);
+        const double w = 190, h = OverlayIsland.CompactHeight, tw = OverlayIsland.TabWidth, th = OverlayIsland.TabHeight;
+        return _dock switch
+        {
+            "bottom" => new Rect(_anchor.X - w / 2, _anchor.Y - h, w, h),
+            "left" => new Rect(_anchor.X, _anchor.Y - th / 2, tw, th),
+            "right" => new Rect(_anchor.X - tw, _anchor.Y - th / 2, tw, th),
+            _ => new Rect(_anchor.X - w / 2, _anchor.Y, w, h),
+        };
     }
 
     // ---------------------------------------------------------------- placement
+    //
+    // The anchor is the middle of the edge the compact pill rests against: the top-centre when docked at
+    // the top (or floating), the bottom-centre at the bottom, and the left- or right-middle on a side.
 
     /// <summary>Puts the island where it was left, pulled back onto a screen if that screen is gone.</summary>
     private void Place()
@@ -133,61 +146,103 @@ public partial class IslandWindow : Window, IFrameAnimated
         if (Island.IsDragging) return;
         var primary = WorkArea(null);
         var wanted = _saved ?? new Point(primary.Left + primary.Width / 2, primary.Top);
-        var (dock, anchor) = Settle(_dock, wanted);
-        _dock = dock;
         StopGlide();
-        _anchor = anchor;
+        _anchor = Clamp(_dock, wanted);
         ApplyLayout();
         PositionWindow();
     }
 
-    /// <summary>
-    /// Decides where a pill dropped (or remembered) at <paramref name="wanted"/> comes to rest: docked to
-    /// its screen's top or bottom edge if it is near one (or was docked there), otherwise floating, kept
-    /// far enough inside the screen that the expanded island always fits.
-    /// </summary>
-    private (string Dock, Point Anchor) Settle(string dock, Point wanted)
+    /// <summary>Keeps an anchor on its screen (the nearest one if its monitor is gone) with room to expand.</summary>
+    private Point Clamp(string dock, Point anchor)
     {
-        var area = WorkArea(wanted);
-        double h = OverlayIsland.CompactHeight;
-        double minX = area.Left + Math.Min(HalfExpanded, area.Width / 2), maxX = area.Right - Math.Min(HalfExpanded, area.Width / 2);
-        double x = Math.Clamp(wanted.X, minX, Math.Max(minX, maxX));
-        double centre = area.Left + area.Width / 2;
-        if (Math.Abs(x - centre) < CentreSnap) x = centre;
+        // Look a little inside the edge, so a point exactly on a boundary belongs to the right monitor.
+        var probe = dock switch
+        {
+            "bottom" => anchor + new Vector(0, -4),
+            "right" => anchor + new Vector(-4, 0),
+            _ => anchor + new Vector(0, 4),
+        };
+        var area = WorkArea(probe);
+        double halfW = Math.Min(HalfExpanded, area.Width / 2), halfH = Math.Min(Height / 2, area.Height / 2);
+        double x = Math.Clamp(anchor.X, area.Left + halfW, Math.Max(area.Left + halfW, area.Right - halfW));
+        double y = Math.Clamp(anchor.Y, area.Top + halfH, Math.Max(area.Top + halfH, area.Bottom - halfH));
+        double centreX = area.Left + area.Width / 2, centreY = area.Top + area.Height / 2;
+        if (Math.Abs(x - centreX) < CentreSnap) x = centreX;
+        if (Math.Abs(y - centreY) < CentreSnap) y = centreY;
+        return dock switch
+        {
+            "top" => new Point(x, area.Top),
+            "bottom" => new Point(x, area.Bottom),
+            "left" => new Point(area.Left, y),
+            "right" => new Point(area.Right, y),
+            _ => new Point(x, Math.Clamp(anchor.Y, area.Top + 8, area.Bottom - OverlayIsland.Edge - OverlayIsland.CompactHeight)),
+        };
+    }
 
-        if (dock == "top" || wanted.Y - area.Top < SnapDistance && dock != "bottom")
-            return ("top", new Point(x, area.Top));
-        double bottomY = area.Bottom - OverlayIsland.Edge - h;
-        if (dock == "bottom" || bottomY - wanted.Y < SnapDistance)
-            return ("bottom", new Point(x, bottomY));
-        double y = Math.Clamp(wanted.Y, area.Top + 8, bottomY);
-        return ("free", new Point(x, y));
+    /// <summary>Which edge a pill dropped with its centre at <paramref name="centre"/> docks to, if any.</summary>
+    private string NearestEdge(Point centre)
+    {
+        var area = WorkArea(centre);
+        var distances = new (string Dock, double D)[]
+        {
+            ("top", centre.Y - area.Top),
+            ("bottom", area.Bottom - centre.Y),
+            ("left", centre.X - area.Left),
+            ("right", area.Right - centre.X),
+        };
+        var nearest = distances.MinBy(d => d.D);
+        return nearest.D < SnapDistance + OverlayIsland.CompactHeight / 2 ? nearest.Dock : "free";
     }
 
     private bool GrowsUp
     {
         get
         {
-            if (Island.IsDragging) return false;
-            if (_dock == "bottom") return true;
-            if (_dock == "top") return false;
+            if (Island.IsDragging || _dock != "free") return false;
             var area = WorkArea(_anchor);
             return _anchor.Y + ExpandedRoom > area.Bottom;
         }
     }
 
+    private static IslandDock ToDock(string dock) => dock switch
+    {
+        "top" => IslandDock.Top,
+        "bottom" => IslandDock.Bottom,
+        "left" => IslandDock.Left,
+        "right" => IslandDock.Right,
+        _ => IslandDock.None,
+    };
+
     private void ApplyLayout()
     {
-        Island.Notch = _dock == "top";
+        Island.Dock = ToDock(_dock);
         Island.GrowUp = GrowsUp;
     }
 
-    /// <summary>Moves the window so the compact pill's top-centre lands on the anchor.</summary>
+    /// <summary>Window position that puts the compact pill on <paramref name="anchor"/> for <paramref name="dock"/>.</summary>
+    private Point WindowFor(string dock, Point anchor, bool growUp) => dock switch
+    {
+        "bottom" => new Point(anchor.X - Width / 2, anchor.Y - Height),
+        "left" => new Point(anchor.X, anchor.Y - Height / 2),
+        "right" => new Point(anchor.X - Width, anchor.Y - Height / 2),
+        "free" when growUp => new Point(anchor.X - Width / 2, anchor.Y - (Height - OverlayIsland.Edge - OverlayIsland.CompactHeight)),
+        _ => new Point(anchor.X - Width / 2, anchor.Y),
+    };
+
+    /// <summary>Centre of the compact pill on screen, for keeping it still while its layout changes.</summary>
+    private static Point PillCentre(string dock, Point anchor) => dock switch
+    {
+        "bottom" => new Point(anchor.X, anchor.Y - OverlayIsland.CompactHeight / 2),
+        "left" => new Point(anchor.X + OverlayIsland.TabWidth / 2, anchor.Y),
+        "right" => new Point(anchor.X - OverlayIsland.TabWidth / 2, anchor.Y),
+        _ => new Point(anchor.X, anchor.Y + OverlayIsland.CompactHeight / 2),
+    };
+
     private void PositionWindow()
     {
-        double pillTop = Island.GrowUp ? Height - OverlayIsland.Edge - OverlayIsland.CompactHeight : 0;
-        Left = _anchor.X - Width / 2;
-        Top = _anchor.Y - pillTop;
+        var at = WindowFor(Island.IsDragging ? "free" : _dock, _anchor, Island.GrowUp);
+        Left = at.X;
+        Top = at.Y;
     }
 
     // ---------------------------------------------------------------- dragging
@@ -195,8 +250,10 @@ public partial class IslandWindow : Window, IFrameAnimated
     private void BeginDrag(Point cursor)
     {
         StopGlide();
-        _grab = _anchor - cursor;
-        ApplyLayout(); // lifts off: capsule, opening downward while carried
+        // Lifted off whatever edge it was on, it becomes a floating capsule centred under the pointer.
+        _grab = new Vector(0, -OverlayIsland.CompactHeight / 2);
+        _anchor = cursor + _grab;
+        ApplyLayout();
         PositionWindow();
     }
 
@@ -211,34 +268,39 @@ public partial class IslandWindow : Window, IFrameAnimated
 
     private void EndDrag(Point cursor)
     {
-        var dropped = _anchor;
-        var (dock, target) = Settle("free", dropped);
+        var dropped = PillCentre("free", _anchor);
+        string dock = NearestEdge(dropped);
+        var anchor = Clamp(dock, dock == "free" ? _anchor : dropped);
         _dock = dock;
+        _anchor = anchor;
         ApplyLayout();
-        PositionWindow(); // new layout, same spot: the pill doesn't jump when it changes which way it opens
 
-        // Glide the last stretch into place: a soft snap, not a teleport.
-        _gx.Snap(dropped.X);
-        _gy.Snap(dropped.Y);
+        // Glide the window from where the pill was let go into its resting place: a soft snap, not a
+        // teleport. It starts offset so the pill, now in its new layout, is still exactly under the drop.
+        var target = WindowFor(dock, anchor, Island.GrowUp);
+        var start = target + (dropped - PillCentre(dock, anchor));
+        _gx.Snap(start.X);
+        _gy.Snap(start.Y);
         _gx.Target = target.X;
         _gy.Target = target.Y;
+        Left = start.X;
+        Top = start.Y;
         _gliding = true;
         FrameTicker.Request(this);
 
-        _saved = target;
-        PlacementChanged?.Invoke(this, (dock, target));
+        _saved = anchor;
+        PlacementChanged?.Invoke(this, (dock, anchor));
     }
 
     bool IFrameAnimated.OnFrame(double dt)
     {
         if (!_gliding) return false;
         bool moving = _gx.Step(dt) | _gy.Step(dt);
-        _anchor = new Point(_gx.Value, _gy.Value);
-        PositionWindow();
+        Left = _gx.Value;
+        Top = _gy.Value;
         if (!moving) _gliding = false;
         return moving;
     }
-
     private void StopGlide()
     {
         if (!_gliding) return;

@@ -55,8 +55,13 @@ internal static class IslandSnapshots
         // Dragged off the notch: a floating capsule, and docked above the taskbar opening upward.
         withMusic.DuckOverride = null;
         withMusic.Update(waiting, true, false);
-        tiles.Add(("Floating", Draw(withMusic, false, false, notch: false), Draw(withMusic, true, true, notch: false)));
-        tiles.Add(("Docked at the bottom", Draw(withMusic, false, false, notch: false, up: true), Draw(withMusic, true, true, notch: false, up: true)));
+        tiles.Add(("Floating", Draw(withMusic, false, false, IslandDock.None), Draw(withMusic, true, true, IslandDock.None)));
+        tiles.Add(("Docked at the bottom", Draw(withMusic, false, false, IslandDock.Bottom), Draw(withMusic, true, true, IslandDock.Bottom)));
+        tiles.Add(("Docked left, and right expanded", Draw(withMusic, false, false, IslandDock.Left), Draw(withMusic, true, true, IslandDock.Right)));
+        silent.DuckOverride = 11;
+        silent.Update(listening, true, false);
+        Quiet(silent);
+        tiles.Add(("Ducking, docked right", Draw(silent, false, false, IslandDock.Right), Draw(silent, false, true, IslandDock.Left)));
 
         // Contact sheet: dark desktop on the left, light window on the right, one row per state.
         const int label = 26;
@@ -122,10 +127,10 @@ internal static class IslandSnapshots
 
     private static void Quiet(IslandController c) => c.Announce("", "", "", Colors.White, -1);
 
-    private static BitmapSource Draw(IslandController c, bool expanded, bool light, bool notch = true, bool up = false)
+    private static BitmapSource Draw(IslandController c, bool expanded, bool light, IslandDock dock = IslandDock.Top, bool up = false)
     {
         OverlayIsland.ForceExpanded = expanded;
-        var island = new OverlayIsland { Controller = c, OverlayMode = "always", Notch = notch, GrowUp = up };
+        var island = new OverlayIsland { Controller = c, OverlayMode = "always", Dock = dock, GrowUp = up };
         island.Measure(new Size(W, H));
         island.Arrange(new Rect(0, 0, W, H));
         if (c.DuckOverride is > 10 and < 12) c.PushCue(new CueEvent(0, CueCategory.Footstep, 0.9f, 0.8f)); // the ducking row shows its cue

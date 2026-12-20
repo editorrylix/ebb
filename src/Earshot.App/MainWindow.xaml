@@ -717,12 +717,16 @@
                                                          IsChecked="{Binding IslandPosition, Converter={StaticResource EqualsToBool}, ConverterParameter=top}"/>
                                             <RadioButton Style="{StaticResource Segment}" GroupName="IslandPos" Content="Bottom"
                                                          IsChecked="{Binding IslandPosition, Converter={StaticResource EqualsToBool}, ConverterParameter=bottom}"/>
+                                            <RadioButton Style="{StaticResource Segment}" GroupName="IslandPos" Content="Left"
+                                                         IsChecked="{Binding IslandPosition, Converter={StaticResource EqualsToBool}, ConverterParameter=left}"/>
+                                            <RadioButton Style="{StaticResource Segment}" GroupName="IslandPos" Content="Right"
+                                                         IsChecked="{Binding IslandPosition, Converter={StaticResource EqualsToBool}, ConverterParameter=right}"/>
                                         </StackPanel>
                                     </Border>
                                 </StackPanel>
                                 <StackPanel Margin="0,0,20,0">
                                     <TextBlock Text="Position" Style="{StaticResource RowTitle}"/>
-                                    <TextBlock Text="Top centre like a phone notch, or just above the taskbar." Style="{StaticResource RowText}"/>
+                                    <TextBlock Text="Hang it from any edge, or drag it anywhere you like." Style="{StaticResource RowText}"/>
                                 </StackPanel>
                             </DockPanel>
                             <Rectangle Style="{StaticResource Divider}"/>

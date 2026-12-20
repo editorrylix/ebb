@@ -433,7 +433,7 @@ public sealed partial class MainViewModel : ObservableObject
             OnPropertyChanged();
             SettingsChanged();
             IslandSettingsChanged?.Invoke(this, EventArgs.Empty);
-            Island.Announce("Island moved", value == "top" ? "It now sits at the top of your screen" : value == "bottom" ? "It now sits above the taskbar" : "It stays where you put it", Icons.Lucide.Monitor, IslandController.White, 2);
+            Island.Announce("Island moved", value switch { "top" => "It now hangs from the top of your screen", "bottom" => "It now sits on the taskbar edge", "left" => "It now hangs from the left edge", "right" => "It now hangs from the right edge", _ => "It stays where you put it" }, Icons.Lucide.Monitor, IslandController.White, 2);
         }
     }
 
