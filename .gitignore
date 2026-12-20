@@ -8,3 +8,4 @@ publish/
 artifacts/
 *.wav
 publish-next/
+publish-drag/
