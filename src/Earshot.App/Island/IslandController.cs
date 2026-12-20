@@ -50,8 +50,14 @@ public sealed class IslandController
     public NowPlayingService NowPlaying { get; }
 
     public EngineState State { get; private set; } = EngineState.Starting;
+    /// <summary>Display name of whatever has priority: the game, or the app in front.</summary>
     public string GameName { get; private set; } = "";
+    public EngineMode Mode { get; private set; }
+    public string? CallName { get; private set; }
     public string PresetName { get; private set; } = "";
+
+    /// <summary>A recognised game is being listened to (cue-aware ducking, sessions, presets).</summary>
+    public bool InGame => Enabled && State == EngineState.Listening && Mode == EngineMode.Game;
     public bool Enabled { get; private set; } = true;
     public bool Clutch { get; private set; }
     public string Hotkey { get; set; } = "Ctrl+Alt+M";
@@ -74,17 +80,21 @@ public sealed class IslandController
     {
         var previousState = State;
         var previousGame = GameName;
+        var previousMode = Mode;
         bool previousClutch = Clutch;
         bool previousEnabled = Enabled;
 
         State = status.State;
         GameName = status.GameName ?? "";
+        Mode = status.State == EngineState.Listening ? status.Mode : EngineMode.Idle;
+        CallName = status.CallName;
         PresetName = status.PresetName;
         Enabled = enabled;
         Clutch = clutch;
 
-        if (status.State == EngineState.Listening && (previousState != EngineState.Listening || previousGame != GameName))
-            Announce($"Listening to {GameName}", $"{PresetName} preset", Icons.Lucide.Gamepad2, Green);
+        // Only a game gets a hello: following the window in front happens all day and should stay silent.
+        if (Mode == EngineMode.Game && (previousMode != EngineMode.Game || previousGame != GameName))
+            Announce(GameName, "Game mode · listening for what matters", Icons.Lucide.Gamepad2, Green);
         else if (clutch && !previousClutch)
             Announce("Clutch mode", $"Music held right down · {ClutchHotkey} to release", Icons.Lucide.Lock, Red, 2.4);
         else if (!clutch && previousClutch)
@@ -92,7 +102,7 @@ public sealed class IslandController
         else if (!enabled && previousEnabled)
             Announce("Earshot paused", $"Music stays at your volume · {Hotkey} to resume", Icons.Lucide.Pause, Amber);
         else if (enabled && !previousEnabled)
-            Announce("Earshot is back on", status.State == EngineState.Listening ? $"Listening to {GameName}" : "Waiting for a game", Icons.Lucide.Play, Green, 1.8);
+            Announce("Earshot is back on", Mode == EngineMode.Game ? $"Game mode · {GameName}" : "Your music steps aside for what matters", Icons.Lucide.Play, Green, 1.8);
 
         Changed?.Invoke(this, EventArgs.Empty);
     }
@@ -101,7 +111,7 @@ public sealed class IslandController
     {
         if (presetName == PresetName) return;
         PresetName = presetName;
-        if (State == EngineState.Listening) Announce(presetName, $"Preset for {GameName}", Icons.Lucide.SlidersHorizontal, White, 1.8);
+        if (InGame) Announce(presetName, $"Preset for {GameName}", Icons.Lucide.SlidersHorizontal, White, 1.8);
         Changed?.Invoke(this, EventArgs.Empty);
     }
 
@@ -139,8 +149,10 @@ public sealed class IslandController
     {
         if (!hosted && Announcement is { } a && a.Until > FrameTicker.Now) return IslandKind.Announce;
         if (Clutch) return IslandKind.Clutch;
-        if (Enabled && State == EngineState.Listening)
+        if (InGame)
             return DuckDb >= 0.75 ? IslandKind.Ducking : IslandKind.Listening;
+        // Outside games the island only speaks up while the music is actually stepping aside.
+        if (Enabled && DuckDb >= 1.5) return IslandKind.Ducking;
         if (!hosted && MusicActive) return IslandKind.Music;
         return Enabled ? IslandKind.Waiting : IslandKind.Paused;
     }

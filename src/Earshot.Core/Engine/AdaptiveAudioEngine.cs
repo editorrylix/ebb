@@ -18,12 +18,29 @@ public enum EngineState
     Error,
 }
 
+/// <summary>What currently has priority over the music.</summary>
+public enum EngineMode
+{
+    Idle,
+    /// <summary>A recognised game: cue-aware ducking.</summary>
+    Game,
+    /// <summary>The app in front: the music steps back while it plays sound.</summary>
+    Focus,
+}
+
+/// <summary>
+/// Engine state. <see cref="GameName"/> is the display name of whatever has priority (a game or the
+/// app in front); <see cref="Mode"/> says which. <see cref="CallName"/> is set while a call app is
+/// being listened to alongside it.
+/// </summary>
 public sealed record EngineStatus(
     EngineState State,
     string PresetName,
     string? GameName = null,
     string? ProcessName = null,
-    string? Message = null);
+    string? Message = null,
+    EngineMode Mode = EngineMode.Idle,
+    string? CallName = null);
 
 /// <summary>One sample of the live timeline: game level, music level and duck depth.</summary>
 public readonly record struct TimelinePoint(double Time, float GameLevelDb, float MusicLevelDb, float DuckDb);
@@ -62,7 +79,15 @@ public sealed class AdaptiveAudioEngine : IDisposable
     private const int CueCapacity = 256;
 
     private readonly Stopwatch _clock = Stopwatch.StartNew();
-    private readonly DuckingEnvelope _envelope = new();
+    private readonly DuckingEnvelope _envelope = new();       // game cues
+    private readonly DuckingEnvelope _focusEnvelope = new();  // the app in front
+    private readonly DuckingEnvelope _callEnvelope = new();   // someone speaking in a call
+    private static readonly HashSet<string> ShellProcesses = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "explorer", "ShellExperienceHost", "StartMenuExperienceHost", "SearchHost", "SearchApp", "LockApp",
+        "TextInputHost", "ApplicationFrameHost", "SystemSettings", "Taskmgr", "dwm", "csrss", "winlogon",
+        "PowerToys", "PowerToys.PowerLauncher", "Earshot", "Ebb", "WindowsTerminal", "conhost",
+    };
     private readonly MusicSessionController _music;
     private readonly object _stateLock = new();
     private readonly object _ringLock = new();
@@ -94,6 +119,22 @@ public sealed class AdaptiveAudioEngine : IDisposable
     private SessionStats? _lastSession;
     private bool _started;
     private bool _disposed;
+    private ForegroundTracker? _foreground;
+    private Listener? _focus;
+    private Listener? _call;
+    private readonly Dictionary<string, string> _displayNames = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>A capture of one app (the one in front, or a call app) and what it hears.</summary>
+    private sealed class Listener
+    {
+        public required int ProcessId { get; init; }
+        public required string ProcessName { get; init; }
+        public required string DisplayName { get; init; }
+        public required string Rule { get; init; }
+        public required ProcessLoopbackCapture Capture { get; init; }
+        public required ActivityAnalyzer Analyzer { get; init; }
+        public bool Speaking;
+    }
 
     public AdaptiveAudioEngine(string dataDirectory)
     {
@@ -168,8 +209,14 @@ public sealed class AdaptiveAudioEngine : IDisposable
         }
 
         _music.Start();
+        _foreground = new ForegroundTracker();
+        // Re-evaluate soon after an app switch, once the user has settled (alt-tabbing past windows).
+        _foreground.Changed += (_, _) => _detectTimer.Change(TimeSpan.FromMilliseconds(350), TimeSpan.FromSeconds(DetectIntervalSeconds));
         _detectTimer.Change(TimeSpan.Zero, TimeSpan.FromSeconds(DetectIntervalSeconds));
     }
+
+    /// <summary>Level of whatever has priority (game or app in front), dBFS.</summary>
+    public double PriorityLevelDb => _gameLevelDb;
 
     /// <summary>Applies new settings live. The engine keeps its own copy.</summary>
     public void ApplySettings(AppSettings settings)
@@ -185,7 +232,12 @@ public sealed class AdaptiveAudioEngine : IDisposable
         }
 
         _music.SetSources(copy.MusicSources.Where(s => s.Enabled).Select(s => s.ProcessName));
-        if (!copy.Enabled) _envelope.Clear();
+        if (!copy.Enabled)
+        {
+            _envelope.Clear();
+            _focusEnvelope.Clear();
+            _callEnvelope.Clear();
+        }
         if (_started) SetStatus(Status with { PresetName = ActivePreset.Name });
         _detectTimer.Change(TimeSpan.Zero, TimeSpan.FromSeconds(DetectIntervalSeconds));
     }
@@ -289,12 +341,16 @@ public sealed class AdaptiveAudioEngine : IDisposable
             if (!settings.Enabled)
             {
                 StopCapture();
+                StopListener(ref _focus);
+                StopListener(ref _call);
                 SetStatus(new EngineStatus(EngineState.Disabled, ActivePreset.Name, Message: "Ducking is paused."));
                 return;
             }
 
+            UpdateCall(settings, processes);
+
             var current = _game;
-            var found = GameDetector.Find(settings.Games, processes, current?.ProcessId ?? 0);
+            var found = settings.GameMode ? GameDetector.Find(settings.Games, processes, current?.ProcessId ?? 0) : null;
 
             if (found is null)
             {
@@ -304,13 +360,23 @@ public sealed class AdaptiveAudioEngine : IDisposable
                     _preset = settings.PresetFor(null);
                     ConfigurePreset();
                 }
-                SetStatus(new EngineStatus(EngineState.WaitingForGame, ActivePreset.Name,
-                    Message: "Waiting for a supported game to start."));
+                UpdateFocus(settings, processes);
+                var focus = _focus;
+                SetStatus(focus is not null
+                    ? new EngineStatus(EngineState.Listening, ActivePreset.Name, focus.DisplayName, focus.ProcessName,
+                        Mode: EngineMode.Focus, CallName: _call?.DisplayName)
+                    : new EngineStatus(EngineState.WaitingForGame, ActivePreset.Name,
+                        Message: "Waiting for something to give priority to.", CallName: _call?.DisplayName));
                 return;
             }
 
+            StopListener(ref _focus); // a game takes over from the app in front
+
             if (current is not null && current.ProcessId == found.ProcessId && _capture is not null)
+            {
+                if (Status.CallName != _call?.DisplayName) SetStatus(Status with { CallName = _call?.DisplayName });
                 return; // still listening
+            }
 
             if (Now < _retryAfter) return;
 
@@ -355,7 +421,8 @@ public sealed class AdaptiveAudioEngine : IDisposable
 
             string gameName = game.Game.Name;
             lock (_statsLock) _session = new SessionTracker(gameName, ActivePreset.Name, DateTime.Now);
-            SetStatus(new EngineStatus(EngineState.Listening, ActivePreset.Name, gameName, game.ProcessName));
+            SetStatus(new EngineStatus(EngineState.Listening, ActivePreset.Name, gameName, game.ProcessName,
+                Mode: EngineMode.Game, CallName: _call?.DisplayName));
         }
         catch (Exception ex)
         {
@@ -413,6 +480,128 @@ public sealed class AdaptiveAudioEngine : IDisposable
         });
     }
 
+    // ---- Focus and call listeners (timer thread) ----
+
+    private void UpdateFocus(AppSettings settings, List<ProcessEntry> processes)
+    {
+        int pid = _foreground?.ProcessId ?? 0;
+        string? name = null;
+        foreach (var p in processes) if (p.ProcessId == pid) { name = p.Name; break; }
+
+        bool qualifies = settings.FocusMode && name is not null && pid != Environment.ProcessId
+                         && !ShellProcesses.Contains(name) && !settings.IsMusicSource(name) && !settings.IsCallApp(name)
+                         && settings.RuleFor(name) != AppRule.Never;
+        if (!qualifies)
+        {
+            StopListener(ref _focus);
+            return;
+        }
+        if (_focus is not null && _focus.ProcessId == pid) return;
+        StopListener(ref _focus);
+        _focus = StartListener(pid, name!, settings.RuleFor(name!), settings);
+    }
+
+    private void UpdateCall(AppSettings settings, List<ProcessEntry> processes)
+    {
+        ProcessEntry? app = null;
+        if (settings.CallsMode)
+            foreach (var callName in settings.CallApps)
+                if (ProcessScanner.Root(processes, callName) is { } root) { app = root; break; }
+
+        if (app is null)
+        {
+            StopListener(ref _call);
+            return;
+        }
+        if (_call is not null && _call.ProcessId == app.Value.ProcessId) return;
+        StopListener(ref _call);
+        _call = StartListener(app.Value.ProcessId, app.Value.Name, AppRule.Voice, settings);
+    }
+
+    private Listener? StartListener(int pid, string name, string rule, AppSettings settings)
+    {
+        var analyzer = new ActivityAnalyzer(ProcessLoopbackCapture.SampleRate) { Sensitivity = settings.Sensitivity };
+        try
+        {
+            var capture = ProcessLoopbackCapture.StartAsync(pid).GetAwaiter().GetResult();
+            var listener = new Listener
+            {
+                ProcessId = pid, ProcessName = name, DisplayName = DisplayName(pid, name), Rule = rule,
+                Capture = capture, Analyzer = analyzer,
+            };
+            bool isCall = rule == AppRule.Voice && settings.IsCallApp(name);
+            analyzer.Frame += frame => OnActivity(listener, frame, isCall);
+            capture.DataAvailable += (samples, channels, _) =>
+            {
+                analyzer.Process(samples, channels);
+                if (!isCall) _gameLevelDb = analyzer.LastFrame.LevelDb;
+                if (!isCall) Volatile.Write(ref _lastAudioTime, Now);
+            };
+            capture.Faulted += (_, _) => ThreadPool.QueueUserWorkItem(_ =>
+            {
+                if (ReferenceEquals(_focus, listener)) StopListener(ref _focus);
+                if (ReferenceEquals(_call, listener)) StopListener(ref _call);
+            });
+            return listener;
+        }
+        catch (Exception)
+        {
+            return null; // protected or exited process: try again on the next tick
+        }
+    }
+
+    private void StopListener(ref Listener? slot)
+    {
+        var listener = Interlocked.Exchange(ref slot, null);
+        if (listener is null) return;
+        try { listener.Capture.Dispose(); } catch (Exception) { }
+    }
+
+    private void OnActivity(Listener listener, ActivityFrame frame, bool isCall)
+    {
+        AppSettings settings;
+        lock (_stateLock) settings = _settings;
+
+        // Calls and voice-only apps follow speech; other apps follow any sustained sound.
+        float drive = listener.Rule == AppRule.Voice ? frame.Speech : Math.Max(frame.Activity, frame.Speech);
+        double threshold = listener.Rule == AppRule.Voice ? 0.45 : 0.5;
+        bool speaking = drive >= threshold;
+        double now = Now;
+
+        if (_enabled && speaking)
+        {
+            var ducking = isCall ? settings.CallDucking : settings.FocusDucking;
+            double depth = ducking.MaxDuckDb * settings.DuckStrength * (0.75 + 0.25 * Math.Clamp((drive - threshold) / (1 - threshold), 0, 1));
+            (isCall ? _callEnvelope : _focusEnvelope).Request(depth, 1.0, now);
+            _music.Wake();
+        }
+
+        // A moment for the timeline when speech starts.
+        if (speaking && !listener.Speaking && frame.Speech >= 0.45)
+        {
+            var judged = new CueEvent(now, CueCategory.Voice, frame.Speech, _enabled ? 1f : 0f);
+            lock (_ringLock) _cues[_cueCount++ % CueCapacity] = judged;
+            CueJudged?.Invoke(this, judged);
+        }
+        listener.Speaking = speaking;
+    }
+
+    private string DisplayName(int pid, string name)
+    {
+        lock (_displayNames)
+            if (_displayNames.TryGetValue(name, out var cached)) return cached;
+        string display = name;
+        try
+        {
+            using var process = Process.GetProcessById(pid);
+            var description = process.MainModule?.FileVersionInfo.FileDescription;
+            if (!string.IsNullOrWhiteSpace(description)) display = description!.Trim();
+        }
+        catch (Exception) { }
+        lock (_displayNames) _displayNames[name] = display;
+        return display;
+    }
+
     // ---- Audio path (capture thread) ----
 
     private void OnAudio(ReadOnlySpan<float> samples, int channels, int sampleRate)
@@ -466,7 +655,7 @@ public sealed class AdaptiveAudioEngine : IDisposable
     private double OnControlTick(double _, double dt)
     {
         double now = Now;
-        double duck = _envelope.Tick(now, dt);
+        double duck = Math.Max(_envelope.Tick(now, dt), Math.Max(_focusEnvelope.Tick(now, dt), _callEnvelope.Tick(now, dt)));
 
         // Clutch mode glides in quickly and out gently, layered under the cue envelope.
         double clutchTarget = _clutch ? Volatile.Read(ref _clutchDepthDb) : 0;
@@ -494,6 +683,8 @@ public sealed class AdaptiveAudioEngine : IDisposable
         var ducking = _preset.Ducking.Clone();
         ducking.MaxDuckDb *= _settings.DuckStrength;
         _envelope.Configure(ducking);
+        _focusEnvelope.Configure(_settings.FocusDucking);
+        _callEnvelope.Configure(_settings.CallDucking);
         if (_analyzer is not null) _analyzer.Sensitivity = EffectiveSensitivity();
     }
 
@@ -529,7 +720,10 @@ public sealed class AdaptiveAudioEngine : IDisposable
         _detectTimer.Change(Timeout.Infinite, Timeout.Infinite);
         lock (_detectTimer) { } // wait for an in-flight detection tick
         _detectTimer.Dispose();
+        _foreground?.Dispose();
         StopCapture();
+        StopListener(ref _focus);
+        StopListener(ref _call);
         StopRecording();
         _music.Dispose(); // restores every music app to the user's volume
     }

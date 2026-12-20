@@ -26,7 +26,7 @@ internal static class IslandSnapshots
         var withMusic = new IslandController(engine, music) { GameCount = 14 };
         music.StartDemo();
         var silent = new IslandController(engine, new NowPlayingService()) { GameCount = 14 };
-        var listening = new EngineStatus(EngineState.Listening, "Competitive", "VALORANT", "VALORANT-Win64-Shipping");
+        var listening = new EngineStatus(EngineState.Listening, "Competitive", "VALORANT", "VALORANT-Win64-Shipping", Mode: EngineMode.Game);
         var waiting = new EngineStatus(EngineState.WaitingForGame, "Balanced");
 
         var states = new List<(string Name, IslandController C, bool Expanded, Action Setup)>

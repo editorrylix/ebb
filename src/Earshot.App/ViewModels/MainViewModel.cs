@@ -142,7 +142,9 @@ public sealed partial class MainViewModel : ObservableObject
     private void ApplyStatus(EngineStatus status)
     {
         _status = status;
-        HasGame = status.State == EngineState.Listening;
+        bool listening = status.State == EngineState.Listening;
+        bool inGame = listening && status.Mode == EngineMode.Game;
+        HasGame = inGame;
         ActiveGameName = status.GameName ?? "";
         ActivePresetName = status.PresetName;
 
@@ -151,21 +153,23 @@ public sealed partial class MainViewModel : ObservableObject
 
         (StatusKey, StatusShort) = status.State switch
         {
-            EngineState.Listening => ("live", "Listening"),
-            EngineState.WaitingForGame => ("waiting", "Waiting for a game"),
+            EngineState.Listening => ("live", inGame ? "Game mode" : "Focus"),
+            EngineState.WaitingForGame => ("waiting", status.CallName is not null ? "On a call" : "Standing by"),
             EngineState.Disabled => ("paused", "Paused"),
             EngineState.Unsupported => ("error", "Not supported"),
             EngineState.Error => ("error", "Needs attention"),
             _ => ("waiting", "Starting"),
         };
 
-        StatusLine = status.State == EngineState.Listening ? $"{status.GameName} · {status.PresetName}" : status.PresetName;
+        StatusLine = inGame ? $"{status.GameName} · {status.PresetName}" : listening ? status.GameName ?? "" : status.CallName ?? "";
         if (_engine.IsClutch) (StatusKey, StatusShort) = ("error", "Clutch on");
 
         Title = status.State switch
         {
-            EngineState.Listening => $"Listening to {status.GameName}",
-            EngineState.WaitingForGame => "Waiting for a game",
+            EngineState.Listening when inGame => $"Playing {status.GameName}",
+            EngineState.Listening => $"{status.GameName} has priority",
+            EngineState.WaitingForGame when status.CallName is not null => $"{status.CallName} has priority",
+            EngineState.WaitingForGame => "Standing by",
             EngineState.Disabled => "Ducking is paused",
             EngineState.Unsupported => "This PC can't listen yet",
             EngineState.Error => "Something needs attention",
@@ -175,8 +179,9 @@ public sealed partial class MainViewModel : ObservableObject
         int ready = Games.Count(g => g.Enabled);
         Subtitle = status.State switch
         {
-            EngineState.Listening => "Your music steps aside when a sound matters, then drifts back.",
-            EngineState.WaitingForGame => $"Launch any of your {ready} games and Earshot starts listening on its own.",
+            EngineState.Listening when inGame => "Footsteps, callouts and shots come first. The music drifts back after.",
+            EngineState.Listening => "When it speaks or plays, your music steps aside, then drifts back.",
+            EngineState.WaitingForGame => "Click into a video, a call or a game and it gets priority over your music.",
             EngineState.Disabled => $"Your music plays at your volume, untouched. Press {_settings.ToggleHotkey} to resume.",
             _ => status.Message ?? "",
         };
@@ -245,7 +250,7 @@ public sealed partial class MainViewModel : ObservableObject
     private void SlowTick(double now)
     {
         foreach (var cue in RecentCues) cue.UpdateAgo(now);
-        if (_status?.State == EngineState.Listening) UpdateSession();
+        if (_status is { State: EngineState.Listening, Mode: EngineMode.Game }) UpdateSession();
 
         var sessions = _engine.MusicSessions;
         foreach (var source in MusicSources)
@@ -322,7 +327,7 @@ public sealed partial class MainViewModel : ObservableObject
     /// <summary>Looks for a full-screen game that isn't in the library (twice in a row, to avoid noise).</summary>
     private async void ProbeForGames()
     {
-        if (_probing || Suggestion is not null || _status.State == EngineState.Listening) return;
+        if (_probing || Suggestion is not null || _status is { State: EngineState.Listening, Mode: EngineMode.Game }) return;
         _probing = true;
         try
         {

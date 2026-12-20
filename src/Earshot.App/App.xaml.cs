@@ -256,8 +256,10 @@ public partial class App : Application
         var status = _engine.Status;
         string text = status.State switch
         {
-            EngineState.Listening => $"Listening to {status.GameName} · {status.PresetName}",
-            EngineState.WaitingForGame => "Waiting for a game",
+            EngineState.Listening when status.Mode == EngineMode.Game => $"Game mode · {status.GameName}",
+            EngineState.Listening => $"{status.GameName} has priority",
+            EngineState.WaitingForGame when status.CallName is not null => $"{status.CallName} has priority",
+            EngineState.WaitingForGame => "Standing by",
             EngineState.Disabled => "Paused",
             EngineState.Unsupported => "Needs Windows 11",
             EngineState.Error => "Needs attention",

@@ -466,15 +466,23 @@ public sealed class OverlayIsland : FrameworkElement, IFrameAnimated
         var c = _controller!;
         var s = _pill;
         double cy = s.Top + s.Height / 2;
-        bool recent = _cue.HasValue && FrameTicker.Now - _cueAt < 3;
+        bool recent = c.InGame && _cue.HasValue && FrameTicker.Now - _cueAt < 3;
         var category = _cue?.Category ?? CueCategory.Footstep;
         var color = recent ? IslandController.CueColor(category) : IslandController.White;
         string icon = recent ? IslandController.CueIcon(category) : Lucide.Volume1;
-        string label = recent ? IslandController.CueLabel(category) : "Lowering music";
+        string label = recent ? IslandController.CueLabel(category)
+            : !c.InGame && c.GameName.Length > 0 ? c.GameName
+            : c.CallName ?? "Lowering music";
 
         var dot = new Point(s.Left + 6 + 12, cy);
-        dc.DrawEllipse(B(Color.FromArgb(0x33, color.R, color.G, color.B)), null, dot, 12, 12);
-        IconGeometry.Draw(dc, icon, dot, 14, B(color), 2.2);
+        // Outside games the app that has priority is the subject: show its own icon.
+        if (!c.InGame && GameIcon() is { } appIcon)
+            DrawImageTile(dc, appIcon, new Rect(dot.X - 11, cy - 11, 22, 22), 6);
+        else
+        {
+            dc.DrawEllipse(B(Color.FromArgb(0x33, color.R, color.G, color.B)), null, dot, 12, 12);
+            IconGeometry.Draw(dc, icon, dot, 14, B(color), 2.2);
+        }
         var text = _text.Get(label, 12.5, TextCache.TextSemi, Colors.White, 150);
         dc.DrawText(text, new Point(dot.X + 20, cy - text.Height / 2));
 
@@ -608,13 +616,15 @@ public sealed class OverlayIsland : FrameworkElement, IFrameAnimated
         var c = _controller!;
         var s = _pill;
         double L = s.Left + 20, R = s.Right - 20, T = s.Top;
-        bool listening = c.Kind(hosted: true) is IslandKind.Listening or IslandKind.Ducking;
+        bool listening = c.Enabled && c.State == EngineState.Listening && !c.Clutch;
         var icon = new Rect(L, T + 20, 42, 42);
         DrawImageTile(dc, listening ? GameIcon() ?? Logo : Logo, icon, 11);
 
         string title = listening ? c.GameName : c.Clutch ? "Clutch mode" : c.Enabled ? "Earshot" : "Earshot is paused";
-        string sub = listening ? $"{c.PresetName} preset \u00B7 listening"
-            : c.Enabled ? $"{c.GameCount} games ready \u00B7 starts on its own" : "Music plays untouched";
+        string sub = listening
+            ? (c.InGame ? $"Game mode \u00B7 {c.PresetName}" : c.CallName is { } call ? $"In front \u00B7 {call} on call" : "In front \u00B7 has priority")
+            : c.Enabled ? (c.CallName is { } onCall ? $"Listening to {onCall}" : "Waiting for something that matters")
+            : "Music plays untouched";
         double tx = icon.Right + 14, tmax = Math.Max(10, R - tx);
         var t1 = _text.Get(title, 15, TextCache.TextSemi, Colors.White, tmax);
         var t2 = _text.Get(sub, 12.5, TextCache.Text, Gray, tmax);
@@ -674,19 +684,25 @@ public sealed class OverlayIsland : FrameworkElement, IFrameAnimated
 
     private ImageSource? GameIcon()
     {
-        var game = _controller?.Engine.CurrentGame;
-        if (game is null) return null;
-        if (_gameIconId != game.Id)
+        if (_controller is null) return null;
+        var game = _controller.Engine.CurrentGame;
+        // Outside games, the subject is the app in front (or the call app).
+        IReadOnlyList<string> names;
+        string id;
+        if (game is not null) { id = game.Id; names = game.Executables; }
+        else if (_controller.Engine.Status.ProcessName is { Length: > 0 } process) { id = "app:" + process; names = new[] { process }; }
+        else return null;
+
+        if (_gameIconId != id)
         {
-            string id = game.Id;
             _gameIconId = id;
-            _gameIcon = AppIconService.Request(game.Executables, icon =>
+            _gameIcon = AppIconService.Request(names, icon =>
                         {
                             if (_gameIconId != id) return;
                             _gameIcon = icon;
                             InvalidateVisual();
                         })
-                        ?? BrandIcons.Tile(game.Executables.Prepend(game.Id));
+                        ?? BrandIcons.Tile(game is not null ? names.Prepend(game.Id) : names);
         }
         return _gameIcon;
     }

@@ -2,7 +2,7 @@ using System.Runtime.InteropServices;
 
 namespace Earshot.Core.Engine;
 
-public readonly record struct ProcessEntry(int ProcessId, string Name);
+public readonly record struct ProcessEntry(int ProcessId, string Name, int ParentId = 0);
 
 /// <summary>
 /// Lists running processes with one Toolhelp snapshot. Unlike <c>Process.GetProcesses</c> this
@@ -26,7 +26,7 @@ public static class ProcessScanner
                 string exe = entry.szExeFile;
                 // Process names are compared without ".exe", like Process.ProcessName.
                 string name = exe.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? exe[..^4] : exe;
-                result.Add(new ProcessEntry((int)entry.th32ProcessID, name));
+                result.Add(new ProcessEntry((int)entry.th32ProcessID, name, (int)entry.th32ParentProcessID));
             }
             while (Process32NextW(snapshot, ref entry));
         }
@@ -35,6 +35,23 @@ public static class ProcessScanner
             CloseHandle(snapshot);
         }
         return result;
+    }
+
+    /// <summary>
+    /// The top process of an app named <paramref name="name"/>: the one whose parent has a different
+    /// name (Discord, Chrome and friends run many processes; audio usually plays in a child).
+    /// </summary>
+    public static ProcessEntry? Root(IReadOnlyList<ProcessEntry> processes, string name)
+    {
+        var byId = new Dictionary<int, ProcessEntry>();
+        foreach (var p in processes) byId[p.ProcessId] = p;
+        foreach (var p in processes)
+        {
+            if (!string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase)) continue;
+            if (!byId.TryGetValue(p.ParentId, out var parent) || !string.Equals(parent.Name, name, StringComparison.OrdinalIgnoreCase))
+                return p;
+        }
+        return null;
     }
 
     private const uint TH32CS_SNAPPROCESS = 0x2;
