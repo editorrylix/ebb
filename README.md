@@ -74,17 +74,34 @@ full system snapshots, and it animates only what's on screen.
 - Windows 11, or Windows 10 build 20348 or later (for per-app audio capture)
 - [.NET 8 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/8.0)
 
-## Build from source
+## Download
+
+Grab the latest `Ebb.exe` from [Releases](https://github.com/editorrylix/ebb/releases), run it,
+and play some music. There's nothing to set up.
+
+## Why is the code public?
+
+So you don't have to take my word for it. Ebb listens to audio, so you should be able to check
+exactly what it does: no network calls, no microphone, no telemetry. Read every line.
+
+To build it yourself:
 
 ```powershell
-git clone <this repo>
-cd audioproject
+git clone https://github.com/editorrylix/ebb
+cd ebb
 .\publish.ps1              # Release build into .\publish\Ebb.exe
 dotnet test tests\Earshot.Core.Tests
 ```
 
 The code is split into `Earshot.Core` (capture, analysis, ducking engine; no UI) and `Earshot.App`
 (WPF: dashboard, island, tray). The projects keep their original working name.
+
+## License
+
+Ebb is **source-available**, not open source, under the
+[PolyForm Strict License 1.0.0](LICENSE). Using it is free. Copying, modifying or redistributing
+the code is not allowed. Bug reports and ideas are very welcome in
+[Issues](https://github.com/editorrylix/ebb/issues).
 
 ## Acknowledgements
 
