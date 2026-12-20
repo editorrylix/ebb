@@ -74,6 +74,9 @@ public readonly record struct CueEvent(double Time, CueCategory Category, float 
 public sealed class AdaptiveAudioEngine : IDisposable
 {
     private const double DetectIntervalSeconds = 2.0;
+    // The app in front and call apps are only listened to while there is music to lower: until
+    // music has been quiet this long, then their captures stop and cost nothing.
+    private const double MusicGraceSeconds = 30;
     private const double RetryDelaySeconds = 5.0;
     private const int TimelineCapacity = 2048;
     private const int CueCapacity = 256;
@@ -208,6 +211,7 @@ public sealed class AdaptiveAudioEngine : IDisposable
                 Message: "Earshot needs Windows 11 (or Windows 10 build 20348+) to listen to a single game's audio."));
         }
 
+        _music.MusicStarted += (_, _) => _detectTimer.Change(TimeSpan.Zero, TimeSpan.FromSeconds(DetectIntervalSeconds));
         _music.Start();
         _foreground = new ForegroundTracker();
         // Re-evaluate soon after an app switch, once the user has settled (alt-tabbing past windows).
@@ -347,7 +351,9 @@ public sealed class AdaptiveAudioEngine : IDisposable
                 return;
             }
 
-            UpdateCall(settings, processes);
+            bool musicOn = _music.HeardWithin(MusicGraceSeconds);
+            if (musicOn) UpdateCall(settings, processes);
+            else StopListener(ref _call);
 
             var current = _game;
             var found = settings.GameMode ? GameDetector.Find(settings.Games, processes, current?.ProcessId ?? 0) : null;
@@ -360,13 +366,15 @@ public sealed class AdaptiveAudioEngine : IDisposable
                     _preset = settings.PresetFor(null);
                     ConfigurePreset();
                 }
-                UpdateFocus(settings, processes);
+                if (musicOn) UpdateFocus(settings, processes);
+                else StopListener(ref _focus);
                 var focus = _focus;
                 SetStatus(focus is not null
                     ? new EngineStatus(EngineState.Listening, ActivePreset.Name, focus.DisplayName, focus.ProcessName,
                         Mode: EngineMode.Focus, CallName: _call?.DisplayName)
                     : new EngineStatus(EngineState.WaitingForGame, ActivePreset.Name,
-                        Message: "Waiting for something to give priority to.", CallName: _call?.DisplayName));
+                        Message: musicOn ? "Waiting for something to give priority to." : "Resting until music plays.",
+                        CallName: _call?.DisplayName));
                 return;
             }
 

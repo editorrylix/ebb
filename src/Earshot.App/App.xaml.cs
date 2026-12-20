@@ -241,6 +241,7 @@ public partial class App : Application
     {
         if (_window is null || _viewModel is null) return;
         _viewModel.Island.DashboardActive = _window.IsVisible && _window.IsActive && _window.WindowState != WindowState.Minimized;
+        _viewModel.DashboardVisible = _window.IsVisible && _window.WindowState != WindowState.Minimized;
     }
 
     /// <summary>
@@ -262,6 +263,7 @@ public partial class App : Application
             Controls.SkyBand.Synchronous = true;
             _viewModel = new MainViewModel(new AdaptiveAudioEngine(Path.Combine(folder, "engine")), _store, _settings, (_, _) => true);
             var window = new MainWindow(_viewModel);
+            _viewModel.DashboardVisible = true;
             foreach (var page in new[] { "Home", "Games", "Presets", "Music", "Settings" })
             {
                 _viewModel.Page = page;
@@ -315,7 +317,11 @@ public partial class App : Application
         _window.Closed += (_, _) =>
         {
             _window = null;
-            if (_viewModel is not null) _viewModel.Island.DashboardActive = false;
+            if (_viewModel is not null)
+            {
+                _viewModel.Island.DashboardActive = false;
+                _viewModel.DashboardVisible = false;
+            }
             if (!_settings.MinimizeToTrayOnClose) Quit();
         };
     }

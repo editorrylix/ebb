@@ -80,7 +80,6 @@ public sealed partial class MainViewModel
     /// <summary>20 times a second: meters and the music line.</summary>
     private void NowLive(double duckDb)
     {
-        if (duckDb > 0.75) _loweredSeconds += 0.05;
         double priority = Level(_engine.GameLevelDb), music = Level(_engine.MusicLevelDb);
         foreach (var row in AudioRows)
             row.Level = row.Kind switch
@@ -97,7 +96,15 @@ public sealed partial class MainViewModel
     /// <summary>Once a second: which apps are in the list, and the day's tally.</summary>
     private void NowSlow()
     {
+        TodayMoments = _moments.ToString("N0");
+        var lowered = TimeSpan.FromSeconds(_loweredSeconds);
+        TodayLowered = lowered.TotalHours >= 1 ? $"{(int)lowered.TotalHours} h {lowered.Minutes} m" : $"{(int)lowered.TotalMinutes} m";
+        TodayApps = _heardApps.Count.ToString();
         var status = _status;
+        if (status.State == EngineState.Listening && !string.IsNullOrEmpty(status.GameName)) _heardApps.Add(status.GameName!);
+        if (!string.IsNullOrEmpty(status.CallName)) _heardApps.Add(status.CallName!);
+        if (!DashboardVisible) return; // the rows only matter on screen
+
         var wanted = new List<(string Key, AudioRowKind Kind, string Name, string Process, string Role)>();
         if (status.State == EngineState.Listening && !string.IsNullOrEmpty(status.GameName))
         {
@@ -137,11 +144,6 @@ public sealed partial class MainViewModel
 
         string who = status.State == EngineState.Listening ? status.GameName ?? "" : status.CallName ?? "";
         WhyText = _engine.CurrentDuckDb >= 0.75 && who.Length > 0 ? $"{who} has priority" : who.Length > 0 ? $"{who} is in front" : "Nothing needs the floor";
-
-        TodayMoments = _moments.ToString("N0");
-        var lowered = TimeSpan.FromSeconds(_loweredSeconds);
-        TodayLowered = lowered.TotalHours >= 1 ? $"{(int)lowered.TotalHours} h {lowered.Minutes} m" : $"{(int)lowered.TotalMinutes} m";
-        TodayApps = _heardApps.Count.ToString();
     }
 
     [ObservableProperty] private bool _hasAudioRows;

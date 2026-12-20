@@ -83,12 +83,17 @@ public static class GameSuggester
         GetWindowThreadProcessId(hwnd, out uint pid);
         if (pid == 0 || pid == Environment.ProcessId) return null;
 
+        // The name comes from the cached scanner: Process.ProcessName would take a full system
+        // snapshot every time, and this runs every few seconds while a game is in front.
+        string? name = null;
+        foreach (var p in Earshot.Core.Engine.ProcessScanner.Snapshot())
+            if (p.ProcessId == pid) { name = p.Name; break; }
+        if (name is null || NotGames.Contains(name)) return null;
+        if (known.Contains(name, StringComparer.OrdinalIgnoreCase) || ignored.Contains(name, StringComparer.OrdinalIgnoreCase)) return null;
+
         try
         {
             using var process = Process.GetProcessById((int)pid);
-            string name = process.ProcessName;
-            if (NotGames.Contains(name)) return null;
-            if (known.Contains(name, StringComparer.OrdinalIgnoreCase) || ignored.Contains(name, StringComparer.OrdinalIgnoreCase)) return null;
 
             string display = name;
             try

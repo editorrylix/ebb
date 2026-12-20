@@ -35,7 +35,7 @@ public sealed partial class MainViewModel : ObservableObject
     private readonly DispatcherTimer _saveTimer;
     private readonly Func<string, string, bool> _applyHotkey;
     private double _lastCueTime = double.NegativeInfinity;
-    private int _tick;
+    private double _lastSlow, _lastProbe;
     private bool _probing;
     private string? _suggestionCandidate;
     private EngineStatus _status;
@@ -217,16 +217,56 @@ public sealed partial class MainViewModel : ObservableObject
     [ObservableProperty] private bool _hasRecentCues;
     [ObservableProperty] private bool _isRecording;
 
+    private bool _dashboardVisible;
+    private double _lastLiveTime = double.NaN;
+
+    /// <summary>
+    /// Whether the dashboard is on screen. While it isn't, the live tick skips everything that only
+    /// feeds the window and slows down, keeping only cues, stats and the island fed.
+    /// </summary>
+    public bool DashboardVisible
+    {
+        get => _dashboardVisible;
+        set
+        {
+            if (_dashboardVisible == value) return;
+            _dashboardVisible = value;
+            if (value)
+            {
+                NowSlow(); // catch the rows up straight away
+                SetLiveInterval(50);
+            }
+        }
+    }
+
+    private void SetLiveInterval(int ms)
+    {
+        var interval = TimeSpan.FromMilliseconds(ms);
+        if (_liveTimer.Interval != interval) _liveTimer.Interval = interval;
+    }
+
     private void LiveTick()
     {
-        double duck = _engine.CurrentDuckDb;
-        double gain = Math.Pow(10, -duck / 20);
-        MusicGain = gain;
-        MusicVolumeText = $"{gain * 100:0}%";
-        DuckText = duck < 0.3 ? "Full volume" : $"Lowered {duck:0} dB";
-        NowLive(duck);
-
         double now = _engine.Now;
+        double dt = double.IsNaN(_lastLiveTime) ? 0.05 : Math.Clamp(now - _lastLiveTime, 0, 1);
+        _lastLiveTime = now;
+        double duck = _engine.CurrentDuckDb;
+        if (duck > 0.75) _loweredSeconds += dt;
+        if (_dashboardVisible)
+        {
+            double gain = Math.Pow(10, -duck / 20);
+            MusicGain = gain;
+            MusicVolumeText = $"{gain * 100:0}%";
+            DuckText = duck < 0.3 ? "Full volume" : $"Lowered {duck:0} dB";
+            NowLive(duck);
+        }
+        else
+        {
+            // Hidden: 10 Hz while anything is going on (the island reacts to it), 4 Hz at rest.
+            bool busy = duck > 0.05 || Island.Clutch || _status.State == EngineState.Listening || NowPlaying.IsPlaying;
+            SetLiveInterval(busy ? 100 : 250);
+        }
+
         foreach (var cue in _engine.GetCues(_lastCueTime))
         {
             _lastCueTime = cue.Time;
@@ -247,13 +287,14 @@ public sealed partial class MainViewModel : ObservableObject
         HasRecentCues = RecentCues.Count > 0;
         Island.Poll();
 
-        if (++_tick % 20 == 0) SlowTick(now);
-        if (_tick % 60 == 0) ProbeForGames();
+        // Slow work runs on wall time, whatever the tick rate.
+        if (now - _lastSlow >= 1) { _lastSlow = now; SlowTick(now); }
+        if (now - _lastProbe >= 3) { _lastProbe = now; ProbeForGames(); }
     }
 
     private void SlowTick(double now)
     {
-        foreach (var cue in RecentCues) cue.UpdateAgo(now);
+        if (_dashboardVisible) foreach (var cue in RecentCues) cue.UpdateAgo(now);
         if (_status is { State: EngineState.Listening, Mode: EngineMode.Game }) UpdateSession();
 
         var sessions = _engine.MusicSessions;

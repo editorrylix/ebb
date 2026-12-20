@@ -22,7 +22,9 @@ public sealed class MusicSessionController : IDisposable
     private const double RefreshIntervalSeconds = 2.0;
     private const int TickMilliseconds = 15;
     private const int IdleTickMilliseconds = 60;
+    private const int EmptyTickMilliseconds = 250; // no music app open: only the 2 s rescan matters
     private const double IdleAfterSeconds = 1.0;
+    private const double HeardDb = -60;
     private const float UserChangeThreshold = 0.015f;
     private const double MeterFallDbPerSecond = 15;
 
@@ -42,6 +44,8 @@ public sealed class MusicSessionController : IDisposable
     private bool _journalWritten;
     private bool _baselinesDirty;
     private MusicSessionInfo[] _snapshot = Array.Empty<MusicSessionInfo>();
+    private readonly Stopwatch _clock = Stopwatch.StartNew();
+    private double _lastHeard = double.NegativeInfinity;
 
     public MusicSessionController(VolumeJournal journal, GainProvider gainProvider)
     {
@@ -60,6 +64,12 @@ public sealed class MusicSessionController : IDisposable
 
     /// <summary>The sessions currently being managed.</summary>
     public IReadOnlyList<MusicSessionInfo> Sessions => Volatile.Read(ref _snapshot);
+
+    /// <summary>True while music has been audible within the last <paramref name="seconds"/>.</summary>
+    public bool HeardWithin(double seconds) => _clock.Elapsed.TotalSeconds - Volatile.Read(ref _lastHeard) <= seconds;
+
+    /// <summary>Raised on the control thread when music becomes audible after a quiet spell.</summary>
+    public event EventHandler? MusicStarted;
 
     /// <summary>Raised on the control thread when something fails in a way the user should hear about.</summary>
     public event EventHandler<Exception>? Error;
@@ -80,7 +90,7 @@ public sealed class MusicSessionController : IDisposable
 
     private void Run()
     {
-        var clock = Stopwatch.StartNew();
+        var clock = _clock;
         double lastTick = 0;
         double lastRefresh = double.NegativeInfinity;
         double lastActive = 0;
@@ -111,7 +121,8 @@ public sealed class MusicSessionController : IDisposable
                 // Tick fast while the music is moving; relax when everything is at rest. A duck
                 // request wakes the thread immediately, so the attack is never delayed.
                 if (gain < 0.9999) lastActive = now;
-                _wake.WaitOne(now - lastActive > IdleAfterSeconds ? IdleTickMilliseconds : TickMilliseconds);
+                _wake.WaitOne(_sessions.Count == 0 && gain >= 0.9999 ? EmptyTickMilliseconds
+                    : now - lastActive > IdleAfterSeconds ? IdleTickMilliseconds : TickMilliseconds);
             }
         }
         catch (Exception ex)
@@ -269,6 +280,14 @@ public sealed class MusicSessionController : IDisposable
 
         double level = peak > 1e-6 ? 20 * Math.Log10(peak) : -120;
         if (peak > 1e-6 && gain > 1e-3) level -= 20 * Math.Log10(gain); // undo our own ducking
+
+        if (level > HeardDb)
+        {
+            double t = _clock.Elapsed.TotalSeconds;
+            bool wasQuiet = t - _lastHeard > 5;
+            Volatile.Write(ref _lastHeard, t);
+            if (wasQuiet) MusicStarted?.Invoke(this, EventArgs.Empty);
+        }
 
         double previous = _musicLevelDb;
         double next = level > previous ? level : Math.Max(level, previous - MeterFallDbPerSecond * dt);
