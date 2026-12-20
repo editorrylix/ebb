@@ -102,57 +102,44 @@
 
     <Grid x:Name="Root">
         <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="236"/>
+            <ColumnDefinition Width="76"/>
             <ColumnDefinition Width="*"/>
         </Grid.ColumnDefinitions>
 
-        <!-- ================================================================ Sidebar -->
-        <Border Background="{DynamicResource Sidebar}" BorderBrush="{DynamicResource Border}" BorderThickness="0,0,1,0">
-            <DockPanel Margin="14,0,14,14">
-                <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="8,18,0,26">
-                    <Image Source="pack://application:,,,/Earshot;component/Assets/logo.png" Width="30" Height="30" RenderOptions.BitmapScalingMode="HighQuality"/>
-                    <TextBlock Text="Earshot" FontFamily="{StaticResource Font.Display}" FontWeight="SemiBold" FontSize="18" Margin="10,-1,0,0" VerticalAlignment="Center"/>
+        <!-- ================================================================ Rail -->
+        <Border Background="{DynamicResource Sidebar}" BorderBrush="{DynamicResource Border}" BorderThickness="0,0,1,0" Panel.ZIndex="2">
+            <DockPanel Margin="0,16,0,16">
+                <Image DockPanel.Dock="Top" Source="pack://application:,,,/Earshot;component/Assets/logo.png" Width="30" Height="30"
+                       RenderOptions.BitmapScalingMode="HighQuality" Margin="0,0,0,22" ToolTip="Earshot"/>
+
+                <!-- Listening, with the master switch under it -->
+                <StackPanel DockPanel.Dock="Bottom" HorizontalAlignment="Center" WindowChrome.IsHitTestVisibleInChrome="True">
+                    <Grid Width="8" Height="8" HorizontalAlignment="Center" ToolTip="{Binding StatusLine}">
+                        <Ellipse x:Name="LiveHalo" Width="8" Height="8" Fill="{DynamicResource Success}" RenderTransformOrigin="0.5,0.5">
+                            <Ellipse.RenderTransform>
+                                <ScaleTransform/>
+                            </Ellipse.RenderTransform>
+                        </Ellipse>
+                        <Ellipse Style="{StaticResource StatusDot}"/>
+                    </Grid>
+                    <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding IsEnabled}" Margin="0,12,0,0" HorizontalAlignment="Center">
+                        <CheckBox.ToolTip>
+                            <TextBlock><Run Text="Lower music · "/><Run Text="{Binding Hotkey, Mode=OneWay}"/></TextBlock>
+                        </CheckBox.ToolTip>
+                    </CheckBox>
                 </StackPanel>
 
-                <!-- Status card -->
-                <Border DockPanel.Dock="Bottom" Style="{StaticResource Card}" Padding="14,12" CornerRadius="12">
-                    <StackPanel>
-                        <StackPanel Orientation="Horizontal">
-                            <Grid Width="8" Height="8" VerticalAlignment="Center">
-                                <Ellipse x:Name="LiveHalo" Width="8" Height="8" Fill="{DynamicResource Success}" RenderTransformOrigin="0.5,0.5">
-                                    <Ellipse.RenderTransform>
-                                        <ScaleTransform/>
-                                    </Ellipse.RenderTransform>
-                                </Ellipse>
-                                <Ellipse Style="{StaticResource StatusDot}"/>
-                            </Grid>
-                            <TextBlock Text="{Binding StatusShort}" FontWeight="SemiBold" Margin="9,0,0,0"/>
-                        </StackPanel>
-                        <TextBlock Text="{Binding StatusLine}" Style="{StaticResource Tertiary}" Margin="17,2,0,0" TextTrimming="CharacterEllipsis"/>
-                        <Rectangle Style="{StaticResource Divider}" Margin="0,12,0,10"/>
-                        <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding IsEnabled}" WindowChrome.IsHitTestVisibleInChrome="True">
-                            <TextBlock Text="Lower music" FontSize="12.5"/>
-                        </CheckBox>
-                        <TextBlock Style="{StaticResource Tertiary}" Margin="0,6,0,0">
-                            <Run Text="{Binding Hotkey, Mode=OneWay}"/><Run Text=" to toggle"/>
-                        </TextBlock>
-                    </StackPanel>
-                </Border>
-
-                <StackPanel>
-                    <RadioButton Style="{StaticResource NavItem}" Tag="{x:Static ic:Lucide.House}" Content="Home" GroupName="Nav"
+                <StackPanel HorizontalAlignment="Center" WindowChrome.IsHitTestVisibleInChrome="True">
+                    <RadioButton Style="{StaticResource RailItem}" Tag="{x:Static ic:Lucide.AudioLines}" Content="Now" GroupName="Nav"
                                  IsChecked="{Binding Page, Converter={StaticResource EqualsToBool}, ConverterParameter=Home}"
                                  Command="{Binding NavigateCommand}" CommandParameter="Home"/>
-                    <RadioButton Style="{StaticResource NavItem}" Tag="{x:Static ic:Lucide.Gamepad2}" Content="Games" GroupName="Nav"
-                                 IsChecked="{Binding Page, Converter={StaticResource EqualsToBool}, ConverterParameter=Games}"
+                    <RadioButton Style="{StaticResource RailItem}" Tag="{x:Static ic:Lucide.Gamepad2}" Content="Apps" GroupName="Nav"
+                                 IsChecked="{Binding Page, Converter={StaticResource EqualsToBool}, ConverterParameter=Games|Music}"
                                  Command="{Binding NavigateCommand}" CommandParameter="Games"/>
-                    <RadioButton Style="{StaticResource NavItem}" Tag="{x:Static ic:Lucide.SlidersHorizontal}" Content="Presets" GroupName="Nav"
+                    <RadioButton Style="{StaticResource RailItem}" Tag="{x:Static ic:Lucide.SlidersHorizontal}" Content="Presets" GroupName="Nav"
                                  IsChecked="{Binding Page, Converter={StaticResource EqualsToBool}, ConverterParameter=Presets}"
                                  Command="{Binding NavigateCommand}" CommandParameter="Presets"/>
-                    <RadioButton Style="{StaticResource NavItem}" Tag="{x:Static ic:Lucide.Music}" Content="Music apps" GroupName="Nav"
-                                 IsChecked="{Binding Page, Converter={StaticResource EqualsToBool}, ConverterParameter=Music}"
-                                 Command="{Binding NavigateCommand}" CommandParameter="Music"/>
-                    <RadioButton Style="{StaticResource NavItem}" Tag="{x:Static ic:Lucide.Settings}" Content="Settings" GroupName="Nav"
+                    <RadioButton Style="{StaticResource RailItem}" Tag="{x:Static ic:Lucide.Settings}" Content="Settings" GroupName="Nav"
                                  IsChecked="{Binding Page, Converter={StaticResource EqualsToBool}, ConverterParameter=Settings}"
                                  Command="{Binding NavigateCommand}" CommandParameter="Settings"/>
                 </StackPanel>
@@ -166,229 +153,451 @@
                 <RowDefinition Height="*"/>
             </Grid.RowDefinitions>
 
-            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top" WindowChrome.IsHitTestVisibleInChrome="True">
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top" Panel.ZIndex="5"
+                        WindowChrome.IsHitTestVisibleInChrome="True">
                 <Button Style="{StaticResource CaptionButton}" Content="&#xE921;" Click="Minimize_Click" ToolTip="Minimize"/>
                 <Button x:Name="MaxButton" Style="{StaticResource CaptionButton}" Content="&#xE922;" Click="Maximize_Click" ToolTip="Maximize"/>
                 <Button Style="{StaticResource CloseCaptionButton}" Content="&#xE8BB;" Click="Close_Click" ToolTip="Close"/>
             </StackPanel>
 
-            <!-- ============================================================ Home -->
-            <ScrollViewer Grid.Row="1" Style="{StaticResource PageScroll}"
+            <!-- ============================================================ Now -->
+            <ScrollViewer Grid.RowSpan="2" Style="{StaticResource PageScroll}"
                           Visibility="{Binding Page, Converter={StaticResource EqualsToVisibility}, ConverterParameter=Home}">
-                <StackPanel Style="{StaticResource PageBody}">
-                    <TextBlock Text="{Binding Greeting}" Style="{StaticResource Overline}"/>
-                    <TextBlock Text="{Binding Title}" Style="{StaticResource PageTitle}" Margin="0,2,0,0"/>
-                    <TextBlock Text="{Binding Subtitle}" Style="{StaticResource PageSubtitle}"/>
+                <Grid>
+                    <!-- The sky: what is happening, in one sentence, over a live tide of your music -->
+                    <Grid Height="320" VerticalAlignment="Top">
+                        <c:SkyBand/>
+                        <c:HeroTide x:Name="Tide" Height="78" VerticalAlignment="Bottom" Margin="0,0,0,34"/>
+                        <Grid MaxWidth="1000" Margin="40,70,40,0" VerticalAlignment="Top">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Margin="0,4,28,0">
+                                <TextBlock Text="{Binding Greeting}" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource HeroText2}"/>
+                                <TextBlock Text="{Binding Title}" FontFamily="{StaticResource Font.Display}" FontWeight="Bold" FontSize="34"
+                                           Foreground="{DynamicResource HeroText}" TextTrimming="CharacterEllipsis" Margin="0,4,0,0"/>
+                                <TextBlock Text="{Binding Subtitle}" FontSize="13.5" LineHeight="20" Foreground="{DynamicResource HeroText2}"
+                                           TextWrapping="Wrap" MaxWidth="430" HorizontalAlignment="Left" Margin="0,6,0,0"/>
+                            </StackPanel>
 
-                    <!-- First run -->
-                    <Border Style="{StaticResource Card}" Margin="0,20,0,0" Padding="22,18"
-                            Visibility="{Binding ShowWelcome, Converter={StaticResource BoolToVisibility}}">
-                        <StackPanel>
-                            <DockPanel>
-                                <Button DockPanel.Dock="Right" Style="{StaticResource AccentButton}" Content="Got it" VerticalAlignment="Top"
-                                        Command="{Binding DismissWelcomeCommand}"/>
-                                <StackPanel Margin="0,0,20,0">
-                                    <TextBlock Text="Welcome to Earshot" FontFamily="{StaticResource Font.Display}" FontWeight="SemiBold" FontSize="20"/>
-                                    <TextBlock Style="{StaticResource Secondary}" Margin="0,2,0,0"
-                                               Text="There's nothing to set up. Earshot recognises your game, listens only to it, and lowers your music for the sounds that matter."/>
-                                </StackPanel>
-                            </DockPanel>
-                            <UniformGrid Columns="3" Margin="0,16,0,0">
-                                <StackPanel Margin="0,0,16,0">
-                                    <TextBlock Text="1  Play music" Style="{StaticResource RowTitle}"/>
-                                    <TextBlock Text="Spotify, Apple Music, TIDAL and many more are ready." Style="{StaticResource RowText}"/>
-                                </StackPanel>
-                                <StackPanel Margin="0,0,16,0">
-                                    <TextBlock Text="2  Start a game" Style="{StaticResource RowTitle}"/>
-                                    <TextBlock Text="28 games come with a preset tuned for them." Style="{StaticResource RowText}"/>
-                                </StackPanel>
+                            <!-- Now playing -->
+                            <Border Grid.Column="1" Width="308" CornerRadius="20" Padding="14,14,14,12" VerticalAlignment="Top"
+                                    Background="{DynamicResource Glass}" BorderBrush="{DynamicResource GlassEdge}" BorderThickness="1"
+                                    WindowChrome.IsHitTestVisibleInChrome="True">
                                 <StackPanel>
-                                    <TextBlock Style="{StaticResource RowTitle}"><Run Text="3  Press "/><Run Text="{Binding ClutchHotkey, Mode=OneWay}"/></TextBlock>
-                                    <TextBlock Text="Clutch moment? Hold the music right down until you press it again." Style="{StaticResource RowText}"/>
-                                </StackPanel>
-                            </UniformGrid>
-                        </StackPanel>
-                    </Border>
-
-                    <!-- A full-screen game that isn't in the library yet -->
-                    <Border Style="{StaticResource Banner}" Visibility="{Binding HasSuggestion, Converter={StaticResource BoolToVisibility}}">
-                        <DockPanel>
-                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                                <Button Style="{StaticResource QuietButton}" Content="Not a game" Command="{Binding DismissSuggestionCommand}"/>
-                                <Button Style="{StaticResource AccentButton}" Content="Listen to it" Margin="6,0,0,0" Command="{Binding AddSuggestionCommand}"/>
-                            </StackPanel>
-                            <TextBlock Text="&#xE7FC;" FontFamily="{StaticResource Font.Icons}" FontSize="16" Foreground="{DynamicResource Accent}"
-                                       VerticalAlignment="Center" Margin="0,0,14,0"/>
-                            <StackPanel VerticalAlignment="Center">
-                                <TextBlock Style="{StaticResource RowTitle}"><Run Text="Playing "/><Run Text="{Binding Suggestion.DisplayName, Mode=OneWay}"/><Run Text="?"/></TextBlock>
-                                <TextBlock Text="It isn't in your library yet. Earshot can listen to it with your default preset." Style="{StaticResource RowText}"/>
-                            </StackPanel>
-                        </DockPanel>
-                    </Border>
-
-                    <!-- Windows' own ducking fights Earshot -->
-                    <Border Style="{StaticResource Banner}" Background="{DynamicResource WarningSoft}" BorderBrush="{DynamicResource WarningSoft}"
-                            Visibility="{Binding IsWindowsDuckingOn, Converter={StaticResource BoolToVisibility}}">
-                        <DockPanel>
-                            <Button DockPanel.Dock="Right" Style="{StaticResource DarkButton}" Content="Turn it off" VerticalAlignment="Center"
-                                    Command="{Binding FixWindowsDuckingCommand}"/>
-                            <TextBlock Text="&#xE7BA;" FontFamily="{StaticResource Font.Icons}" FontSize="16" Foreground="{DynamicResource Warning}"
-                                       VerticalAlignment="Center" Margin="0,0,14,0"/>
-                            <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
-                                <TextBlock Text="Windows is also ducking your audio" Style="{StaticResource RowTitle}"/>
-                                <TextBlock Text="{Binding WindowsDuckingText}" Style="{StaticResource RowText}"/>
-                            </StackPanel>
-                        </DockPanel>
-                    </Border>
-
-                    <!-- The dynamic island: grows into a live panel while you play -->
-                    <i:IslandView x:Name="HeroIsland" Hosted="True" Margin="0,22,0,0" Cursor="Hand"
-                                  ToolTip="Click to expand or collapse"/>
-
-                    <!-- Quick facts -->
-                    <Grid Margin="0,2,0,0">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*"/>
-                            <ColumnDefinition Width="14"/>
-                            <ColumnDefinition Width="*"/>
-                            <ColumnDefinition Width="14"/>
-                            <ColumnDefinition Width="*"/>
-                        </Grid.ColumnDefinitions>
-
-                        <Border Style="{StaticResource Card}">
-                            <StackPanel>
-                                <TextBlock Text="Preset" Style="{StaticResource Overline}"/>
-                                <ComboBox Style="{StaticResource PresetCombo}" Margin="0,8,0,0" HorizontalAlignment="Stretch"
-                                          ItemsSource="{Binding Presets}" SelectedItem="{Binding CurrentPreset}"/>
-                                <TextBlock Text="{Binding PresetContext}" Style="{StaticResource Tertiary}" Margin="0,8,0,0"/>
-                                <StackPanel Orientation="Horizontal" Margin="-8,6,0,-6">
-                                    <Button Style="{StaticResource LinkButton}" Content="Preview" Command="{Binding PreviewPresetCommand}" CommandParameter="{Binding CurrentPreset}"/>
-                                    <Button Style="{StaticResource LinkButton}" Content="Customize" Command="{Binding CustomizePresetCommand}" CommandParameter="{Binding CurrentPreset}"/>
-                                </StackPanel>
-                            </StackPanel>
-                        </Border>
-
-                        <Border Grid.Column="2" Style="{StaticResource Card}">
-                            <Grid>
-                                <StackPanel Visibility="{Binding HasSession, Converter={StaticResource BoolToVisibility}}">
-                                    <TextBlock Text="{Binding SessionLabel}" Style="{StaticResource Overline}" TextTrimming="CharacterEllipsis"/>
-                                    <TextBlock Text="{Binding SessionLowered}" Style="{StaticResource BigNumber}" Margin="0,4,0,0"/>
-                                    <Grid Height="4" Margin="0,8,0,0">
-                                        <Border CornerRadius="2" Background="{DynamicResource Track}"/>
-                                        <Border CornerRadius="2" Background="{DynamicResource Accent}" RenderTransformOrigin="0,0.5">
-                                            <Border.RenderTransform><ScaleTransform ScaleX="{Binding SessionLoweredFraction}"/></Border.RenderTransform>
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="52"/>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <Border Width="52" Height="52" CornerRadius="12" Background="{DynamicResource Selected}">
+                                            <c:LineIcon Data="{x:Static ic:Lucide.Music}" Width="20" Height="20" Stroke="{DynamicResource HeroText2}"/>
                                         </Border>
+                                        <Border Width="52" Height="52" CornerRadius="12">
+                                            <Border.Background>
+                                                <ImageBrush ImageSource="{Binding TrackArt}" Stretch="UniformToFill"/>
+                                            </Border.Background>
+                                            <Border.Style>
+                                                <Style TargetType="Border">
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding TrackArt}" Value="{x:Null}">
+                                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Border.Style>
+                                        </Border>
+                                        <StackPanel Grid.Column="1" Margin="12,0,10,0" VerticalAlignment="Center">
+                                            <TextBlock FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource HeroText}" TextTrimming="CharacterEllipsis">
+                                                <TextBlock.Style>
+                                                    <Style TargetType="TextBlock">
+                                                        <Setter Property="Text" Value="{Binding TrackTitle}"/>
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding HasTrack}" Value="False">
+                                                                <Setter Property="Text" Value="Nothing playing"/>
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </TextBlock.Style>
+                                            </TextBlock>
+                                            <TextBlock FontSize="12" Foreground="{DynamicResource HeroText2}" TextTrimming="CharacterEllipsis" Margin="0,2,0,0">
+                                                <TextBlock.Style>
+                                                    <Style TargetType="TextBlock">
+                                                        <Setter Property="Text" Value="{Binding TrackArtist}"/>
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding HasTrack}" Value="False">
+                                                                <Setter Property="Text" Value="Play something, Earshot handles the rest"/>
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </TextBlock.Style>
+                                            </TextBlock>
+                                        </StackPanel>
+                                        <Button Grid.Column="2" Style="{StaticResource PlayButton}" Command="{Binding PlayPauseCommand}"
+                                                IsEnabled="{Binding HasTrack}" VerticalAlignment="Center" ToolTip="Play or pause">
+                                            <c:LineIcon Width="16" Height="16" Thickness="2.4" Stroke="{DynamicResource Window}">
+                                                <c:LineIcon.Style>
+                                                    <Style TargetType="c:LineIcon">
+                                                        <Setter Property="Data" Value="{x:Static ic:Lucide.Play}"/>
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding TrackPlaying}" Value="True">
+                                                                <Setter Property="Data" Value="{x:Static ic:Lucide.Pause}"/>
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </c:LineIcon.Style>
+                                            </c:LineIcon>
+                                        </Button>
                                     </Grid>
-                                    <TextBlock Style="{StaticResource Secondary}" Margin="0,8,0,0">
-                                        <Run Text="of"/><Run Text=" "/><Run Text="{Binding SessionDuration, Mode=OneWay}"/><Run Text=" with music lowered"/>
-                                    </TextBlock>
-                                    <TextBlock Style="{StaticResource Tertiary}" Margin="0,2,0,0" TextTrimming="CharacterEllipsis">
-                                        <Run Text="{Binding SessionCues, Mode=OneWay}"/><Run Text=" sounds · "/><Run Text="{Binding SessionDeepest, Mode=OneWay}"/>
-                                    </TextBlock>
+                                    <Rectangle Height="1" Fill="{DynamicResource GlassEdge}" Margin="0,12,0,9"/>
+                                    <DockPanel>
+                                        <c:LineIcon DockPanel.Dock="Left" Data="{x:Static ic:Lucide.Volume2}" Width="14" Height="14"
+                                                    Stroke="{DynamicResource HeroText2}" Margin="0,0,8,0"/>
+                                        <TextBlock Text="{Binding WhyText}" DockPanel.Dock="Right" FontSize="11.5" Foreground="{DynamicResource HeroText2}"
+                                                   TextTrimming="CharacterEllipsis" MaxWidth="150" Margin="8,0,0,0"/>
+                                        <TextBlock Text="{Binding MusicLevelText}" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource HeroText}"
+                                                   TextTrimming="CharacterEllipsis"/>
+                                    </DockPanel>
                                 </StackPanel>
-                                <StackPanel Visibility="{Binding HasSession, Converter={StaticResource InverseBoolToVisibility}}">
-                                    <TextBlock Text="Sessions" Style="{StaticResource Overline}"/>
-                                    <TextBlock Text="No games yet" FontFamily="{StaticResource Font.Display}" FontSize="20" FontWeight="SemiBold" Margin="0,8,0,0"/>
-                                    <TextBlock Text="After you play, see how often Earshot stepped in and how deep it went." Style="{StaticResource Secondary}" Margin="0,6,0,0"/>
-                                </StackPanel>
-                            </Grid>
-                        </Border>
-
-                        <Border Grid.Column="4" Style="{StaticResource Card}">
-                            <StackPanel>
-                                <TextBlock Text="Music apps" Style="{StaticResource Overline}"/>
-                                <TextBlock Text="{Binding MusicAppsText}" FontFamily="{StaticResource Font.Display}" FontSize="20" FontWeight="SemiBold"
-                                           Margin="0,8,0,0" TextTrimming="CharacterEllipsis"/>
-                                <TextBlock Text="{Binding MusicAppsDetail}" Style="{StaticResource Secondary}" Margin="0,6,0,0"/>
-                                <StackPanel Orientation="Horizontal" Margin="-8,6,0,-6">
-                                    <Button Style="{StaticResource LinkButton}" Content="Manage" Command="{Binding NavigateCommand}" CommandParameter="Music"/>
-                                    <Button Command="{Binding ToggleClutchCommand}">
-                                        <Button.Style>
-                                            <Style TargetType="Button" BasedOn="{StaticResource LinkButton}">
-                                                <Setter Property="Content" Value="Clutch"/>
-                                                <Style.Triggers>
-                                                    <DataTrigger Binding="{Binding IsClutch}" Value="True">
-                                                        <Setter Property="Content" Value="Release clutch"/>
-                                                        <Setter Property="Foreground" Value="{DynamicResource Danger}"/>
-                                                    </DataTrigger>
-                                                </Style.Triggers>
-                                            </Style>
-                                        </Button.Style>
-                                    </Button>
-                                </StackPanel>
-                            </StackPanel>
-                        </Border>
+                            </Border>
+                        </Grid>
                     </Grid>
 
-                    <!-- History and recent sounds -->
-                    <Grid Margin="0,14,0,0">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="3*"/>
-                            <ColumnDefinition Width="14"/>
-                            <ColumnDefinition Width="2*"/>
-                        </Grid.ColumnDefinitions>
-                        <Border Style="{StaticResource Card}" Padding="20,16,20,14">
-                            <StackPanel>
+                    <!-- The deck: everything else sits on a panel that rises over the sky -->
+                    <Border Margin="0,292,0,0" CornerRadius="28,28,0,0" Background="{DynamicResource Base}"
+                            BorderBrush="{DynamicResource GlassEdge}" BorderThickness="0,1,0,0" MinHeight="440">
+                        <StackPanel MaxWidth="1000" Margin="40,26,40,40">
+
+                            <!-- First run -->
+                            <Border Style="{StaticResource Card}" Margin="0,0,0,16" Padding="22,18"
+                                    Visibility="{Binding ShowWelcome, Converter={StaticResource BoolToVisibility}}">
+                                <StackPanel>
+                                    <DockPanel>
+                                        <Button DockPanel.Dock="Right" Style="{StaticResource AccentButton}" Content="Got it" VerticalAlignment="Top"
+                                                Command="{Binding DismissWelcomeCommand}"/>
+                                        <StackPanel Margin="0,0,20,0">
+                                            <TextBlock Text="Welcome to Earshot" FontFamily="{StaticResource Font.Display}" FontWeight="SemiBold" FontSize="18"/>
+                                            <TextBlock Style="{StaticResource Secondary}" Margin="0,4,0,0"
+                                                       Text="There's nothing to set up. Earshot notices what needs your ears, the app in front, a call or your game, and gently lowers only your music."/>
+                                        </StackPanel>
+                                    </DockPanel>
+                                    <UniformGrid Columns="3" Margin="0,16,0,0">
+                                        <StackPanel Margin="0,0,16,0">
+                                            <TextBlock Text="1  Play music" Style="{StaticResource RowTitle}"/>
+                                            <TextBlock Text="Spotify, Apple Music, TIDAL, your browser and more." Style="{StaticResource RowText}"/>
+                                        </StackPanel>
+                                        <StackPanel Margin="0,0,16,0">
+                                            <TextBlock Text="2  Carry on" Style="{StaticResource RowTitle}"/>
+                                            <TextBlock Text="A video, a call or a game takes priority by itself." Style="{StaticResource RowText}"/>
+                                        </StackPanel>
+                                        <StackPanel>
+                                            <TextBlock Style="{StaticResource RowTitle}"><Run Text="3  Press "/><Run Text="{Binding ClutchHotkey, Mode=OneWay}"/></TextBlock>
+                                            <TextBlock Text="Need quiet now? Hold the music down until you press it again." Style="{StaticResource RowText}"/>
+                                        </StackPanel>
+                                    </UniformGrid>
+                                </StackPanel>
+                            </Border>
+
+                            <!-- A full-screen game that isn't in the library yet -->
+                            <Border Style="{StaticResource Banner}" Margin="0,0,0,16" Visibility="{Binding HasSuggestion, Converter={StaticResource BoolToVisibility}}">
                                 <DockPanel>
-                                    <ItemsControl DockPanel.Dock="Right" ItemsSource="{Binding CueStats}" VerticalAlignment="Center">
-                                        <ItemsControl.ItemsPanel>
-                                            <ItemsPanelTemplate><StackPanel Orientation="Horizontal"/></ItemsPanelTemplate>
-                                        </ItemsControl.ItemsPanel>
-                                        <ItemsControl.ItemTemplate>
-                                            <DataTemplate>
-                                                <StackPanel Orientation="Horizontal" Margin="12,0,0,0" ToolTip="{Binding Title}">
-                                                    <Ellipse Width="7" Height="7" Fill="{Binding Brush}" VerticalAlignment="Center"/>
-                                                    <TextBlock Text="{Binding Count}" Style="{StaticResource Tertiary}" Margin="5,0,0,0" VerticalAlignment="Center"/>
-                                                </StackPanel>
-                                            </DataTemplate>
-                                        </ItemsControl.ItemTemplate>
-                                    </ItemsControl>
-                                    <StackPanel>
-                                        <TextBlock Text="Volume history" Style="{StaticResource SectionTitle}"/>
-                                        <TextBlock Text="Music volume over the last 12 seconds" Style="{StaticResource Tertiary}" Margin="0,2,0,0"/>
+                                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                        <Button Style="{StaticResource QuietButton}" Content="Not a game" Command="{Binding DismissSuggestionCommand}"/>
+                                        <Button Style="{StaticResource AccentButton}" Content="Listen to it" Margin="6,0,0,0" Command="{Binding AddSuggestionCommand}"/>
+                                    </StackPanel>
+                                    <c:LineIcon Data="{x:Static ic:Lucide.Gamepad2}" Width="18" Height="18" Stroke="{DynamicResource Accent}"
+                                                VerticalAlignment="Center" Margin="0,0,14,0"/>
+                                    <StackPanel VerticalAlignment="Center">
+                                        <TextBlock Style="{StaticResource RowTitle}"><Run Text="Playing "/><Run Text="{Binding Suggestion.DisplayName, Mode=OneWay}"/><Run Text="?"/></TextBlock>
+                                        <TextBlock Text="It isn't in your library yet. Earshot can listen to it with your default preset." Style="{StaticResource RowText}"/>
                                     </StackPanel>
                                 </DockPanel>
-                                <c:TimelineGraph x:Name="Graph" Height="150" Margin="0,14,0,0"/>
-                            </StackPanel>
-                        </Border>
+                            </Border>
 
-                        <Border Grid.Column="2" Style="{StaticResource Card}" Padding="20,16">
-                            <StackPanel>
-                                <TextBlock Text="Recent sounds" Style="{StaticResource SectionTitle}"/>
-                                <TextBlock Text="What Earshot heard and did" Style="{StaticResource Tertiary}" Margin="0,2,0,4"/>
-                                <ItemsControl ItemsSource="{Binding RecentCues}">
-                                    <ItemsControl.ItemTemplate>
-                                        <DataTemplate>
-                                            <Grid Margin="0,9,0,0">
-                                                <Grid.ColumnDefinitions>
-                                                    <ColumnDefinition Width="Auto"/>
-                                                    <ColumnDefinition Width="*"/>
-                                                    <ColumnDefinition Width="36"/>
-                                                </Grid.ColumnDefinitions>
-                                                <Border Width="24" Height="24" CornerRadius="7" Background="{DynamicResource SurfaceSunken}" VerticalAlignment="Top">
-                                                    <Ellipse Width="7" Height="7" Fill="{Binding Brush}"/>
-                                                </Border>
-                                                <StackPanel Grid.Column="1" Margin="10,0,0,0">
-                                                    <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
-                                                    <TextBlock Text="{Binding Outcome}" Style="{StaticResource Tertiary}" TextTrimming="CharacterEllipsis"/>
+                            <!-- Windows' own ducking fights Earshot -->
+                            <Border Style="{StaticResource Banner}" Margin="0,0,0,16" Background="{DynamicResource WarningSoft}" BorderBrush="{DynamicResource WarningSoft}"
+                                    Visibility="{Binding IsWindowsDuckingOn, Converter={StaticResource BoolToVisibility}}">
+                                <DockPanel>
+                                    <Button DockPanel.Dock="Right" Style="{StaticResource DarkButton}" Content="Turn it off" VerticalAlignment="Center"
+                                            Command="{Binding FixWindowsDuckingCommand}"/>
+                                    <c:LineIcon Data="{x:Static ic:Lucide.TriangleAlert}" Width="18" Height="18" Stroke="{DynamicResource Warning}"
+                                                VerticalAlignment="Center" Margin="0,0,14,0"/>
+                                    <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                                        <TextBlock Text="Windows is also ducking your audio" Style="{StaticResource RowTitle}"/>
+                                        <TextBlock Text="{Binding WindowsDuckingText}" Style="{StaticResource RowText}"/>
+                                    </StackPanel>
+                                </DockPanel>
+                            </Border>
+
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="1.55*"/>
+                                    <ColumnDefinition Width="16"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+
+                                <!-- Listening: every app Earshot hears, what part it plays and how loud it is -->
+                                <Border Style="{StaticResource Card}" Padding="20,18,20,8">
+                                    <StackPanel>
+                                        <DockPanel>
+                                            <Border DockPanel.Dock="Right" Style="{StaticResource Chip}" VerticalAlignment="Top">
+                                                <StackPanel Orientation="Horizontal">
+                                                    <Ellipse Style="{StaticResource StatusDot}" Width="6" Height="6" Margin="0,1,6,0"/>
+                                                    <TextBlock Text="{Binding StatusShort}" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource Text2}"/>
                                                 </StackPanel>
-                                                <TextBlock Grid.Column="2" Text="{Binding Ago}" Style="{StaticResource Tertiary}" HorizontalAlignment="Right"/>
-                                            </Grid>
-                                        </DataTemplate>
-                                    </ItemsControl.ItemTemplate>
-                                </ItemsControl>
-                                <TextBlock Text="Nothing yet. Sounds Earshot hears in your game show up here, with what it did about each one."
-                                           Style="{StaticResource Secondary}" Margin="0,10,0,4"
-                                           Visibility="{Binding HasRecentCues, Converter={StaticResource InverseBoolToVisibility}}"/>
-                            </StackPanel>
-                        </Border>
-                    </Grid>
-                </StackPanel>
+                                            </Border>
+                                            <StackPanel>
+                                                <TextBlock Text="Listening" Style="{StaticResource SectionTitle}"/>
+                                                <TextBlock Text="{Binding WhyText}" Style="{StaticResource Tertiary}" Margin="0,3,0,0"/>
+                                            </StackPanel>
+                                        </DockPanel>
+
+                                        <ItemsControl ItemsSource="{Binding AudioRows}" Margin="0,12,0,0">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <Border BorderBrush="{DynamicResource Border}" BorderThickness="0,1,0,0" Padding="0,11">
+                                                        <Grid>
+                                                            <Grid.ColumnDefinitions>
+                                                                <ColumnDefinition Width="36"/>
+                                                                <ColumnDefinition Width="*"/>
+                                                                <ColumnDefinition Width="120"/>
+                                                                <ColumnDefinition Width="48"/>
+                                                            </Grid.ColumnDefinitions>
+                                                            <Border Style="{StaticResource Tile}">
+                                                                <Grid>
+                                                                    <TextBlock Text="{Binding Initial}" Style="{StaticResource TileText}"
+                                                                               Visibility="{Binding HasIcon, Converter={StaticResource InverseBoolToVisibility}}"/>
+                                                                    <Image Source="{Binding Icon}" Width="30" Height="30" RenderOptions.BitmapScalingMode="HighQuality"/>
+                                                                </Grid>
+                                                            </Border>
+                                                            <StackPanel Grid.Column="1" Margin="12,0,12,0" VerticalAlignment="Center">
+                                                                <StackPanel Orientation="Horizontal">
+                                                                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" MaxWidth="180"/>
+                                                                    <Border Margin="8,0,0,0">
+                                                                        <Border.Style>
+                                                                            <Style TargetType="Border" BasedOn="{StaticResource Chip}">
+                                                                                <Setter Property="Background" Value="{DynamicResource SurfaceSunken}"/>
+                                                                                <Style.Triggers>
+                                                                                    <DataTrigger Binding="{Binding IsPriority}" Value="True">
+                                                                                        <Setter Property="Background" Value="{DynamicResource AccentSoft}"/>
+                                                                                    </DataTrigger>
+                                                                                </Style.Triggers>
+                                                                            </Style>
+                                                                        </Border.Style>
+                                                                        <TextBlock FontSize="10.5" FontWeight="SemiBold">
+                                                                            <TextBlock.Style>
+                                                                                <Style TargetType="TextBlock">
+                                                                                    <Setter Property="Text" Value="Music"/>
+                                                                                    <Setter Property="Foreground" Value="{DynamicResource Text2}"/>
+                                                                                    <Style.Triggers>
+                                                                                        <DataTrigger Binding="{Binding IsPriority}" Value="True">
+                                                                                            <Setter Property="Text" Value="Priority"/>
+                                                                                            <Setter Property="Foreground" Value="{DynamicResource Accent}"/>
+                                                                                        </DataTrigger>
+                                                                                    </Style.Triggers>
+                                                                                </Style>
+                                                                            </TextBlock.Style>
+                                                                        </TextBlock>
+                                                                    </Border>
+                                                                </StackPanel>
+                                                                <TextBlock Text="{Binding Role}" Style="{StaticResource Tertiary}" Margin="0,3,0,0" TextTrimming="CharacterEllipsis"/>
+                                                            </StackPanel>
+                                                            <c:LevelMeter Grid.Column="2" Level="{Binding Level}" VerticalAlignment="Center" Track="{DynamicResource Track}">
+                                                                <c:LevelMeter.Style>
+                                                                    <Style TargetType="c:LevelMeter">
+                                                                        <Setter Property="Fill" Value="{DynamicResource Text2}"/>
+                                                                        <Style.Triggers>
+                                                                            <DataTrigger Binding="{Binding IsPriority}" Value="True">
+                                                                                <Setter Property="Fill" Value="{DynamicResource Accent}"/>
+                                                                            </DataTrigger>
+                                                                        </Style.Triggers>
+                                                                    </Style>
+                                                                </c:LevelMeter.Style>
+                                                            </c:LevelMeter>
+                                                            <TextBlock Grid.Column="3" Text="{Binding VolumeText}" Style="{StaticResource Tertiary}"
+                                                                       HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                                        </Grid>
+                                                    </Border>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+
+                                        <StackPanel Margin="0,14,0,14" Visibility="{Binding HasAudioRows, Converter={StaticResource InverseBoolToVisibility}}">
+                                            <TextBlock Text="All quiet" FontWeight="SemiBold"/>
+                                            <TextBlock Style="{StaticResource Secondary}" Margin="0,3,0,0"
+                                                       Text="When an app makes sound it shows up here, with whether it has priority or steps aside for others."/>
+                                        </StackPanel>
+                                    </StackPanel>
+                                </Border>
+
+                                <StackPanel Grid.Column="2">
+                                    <!-- What gets priority -->
+                                    <Border Style="{StaticResource Card}" Padding="20,18,20,14">
+                                        <StackPanel>
+                                            <TextBlock Text="What gets priority" Style="{StaticResource SectionTitle}"/>
+                                            <TextBlock Text="Your music steps aside for these" Style="{StaticResource Tertiary}" Margin="0,3,0,6"/>
+                                            <DockPanel Margin="0,10,0,0">
+                                                <CheckBox DockPanel.Dock="Right" Style="{StaticResource Switch}" IsChecked="{Binding FocusMode}" VerticalAlignment="Center"/>
+                                                <c:LineIcon Data="{x:Static ic:Lucide.Monitor}" Width="16" Height="16" Stroke="{DynamicResource Text2}" Margin="0,0,12,0"/>
+                                                <StackPanel>
+                                                    <TextBlock Text="The app in front" Style="{StaticResource RowTitle}"/>
+                                                    <TextBlock Text="Videos, lessons, anything you watch" Style="{StaticResource Tertiary}" Margin="0,1,0,0"/>
+                                                </StackPanel>
+                                            </DockPanel>
+                                            <DockPanel Margin="0,14,0,0">
+                                                <CheckBox DockPanel.Dock="Right" Style="{StaticResource Switch}" IsChecked="{Binding CallsMode}" VerticalAlignment="Center"/>
+                                                <c:LineIcon Data="{x:Static ic:Lucide.Headphones}" Width="16" Height="16" Stroke="{DynamicResource Text2}" Margin="0,0,12,0"/>
+                                                <StackPanel>
+                                                    <TextBlock Text="Calls" Style="{StaticResource RowTitle}"/>
+                                                    <TextBlock Text="Discord, Teams, Zoom and others" Style="{StaticResource Tertiary}" Margin="0,1,0,0"/>
+                                                </StackPanel>
+                                            </DockPanel>
+                                            <DockPanel Margin="0,14,0,0">
+                                                <CheckBox DockPanel.Dock="Right" Style="{StaticResource Switch}" IsChecked="{Binding GameMode}" VerticalAlignment="Center"/>
+                                                <c:LineIcon Data="{x:Static ic:Lucide.Gamepad2}" Width="16" Height="16" Stroke="{DynamicResource Text2}" Margin="0,0,12,0"/>
+                                                <StackPanel>
+                                                    <TextBlock Text="Games" Style="{StaticResource RowTitle}"/>
+                                                    <TextBlock Text="Only footsteps, voices and cues" Style="{StaticResource Tertiary}" Margin="0,1,0,0"/>
+                                                </StackPanel>
+                                            </DockPanel>
+                                            <Rectangle Style="{StaticResource Divider}" Margin="0,14,0,8"/>
+                                            <DockPanel>
+                                                <Button DockPanel.Dock="Right" Command="{Binding ToggleClutchCommand}" Margin="0,0,-8,0">
+                                                    <Button.Style>
+                                                        <Style TargetType="Button" BasedOn="{StaticResource LinkButton}">
+                                                            <Setter Property="Content" Value="Hold"/>
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding IsClutch}" Value="True">
+                                                                    <Setter Property="Content" Value="Release"/>
+                                                                    <Setter Property="Foreground" Value="{DynamicResource Danger}"/>
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </Button.Style>
+                                                </Button>
+                                                <TextBlock Style="{StaticResource Tertiary}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis">
+                                                    <Run Text="Hold the music down"/><Run Text="  ·  "/><Run Text="{Binding ClutchHotkey, Mode=OneWay}"/>
+                                                </TextBlock>
+                                            </DockPanel>
+                                        </StackPanel>
+                                    </Border>
+
+                                    <!-- Today -->
+                                    <Border Style="{StaticResource Card}" Padding="20,18,20,18" Margin="0,16,0,0">
+                                        <StackPanel>
+                                            <DockPanel>
+                                                <TextBlock DockPanel.Dock="Right" Text="{Binding TodaySince}" Style="{StaticResource Tertiary}" VerticalAlignment="Bottom"/>
+                                                <TextBlock Text="Today" Style="{StaticResource SectionTitle}"/>
+                                            </DockPanel>
+                                            <UniformGrid Columns="3" Margin="0,14,0,0">
+                                                <StackPanel>
+                                                    <TextBlock Text="{Binding TodayMoments}" FontFamily="{StaticResource Font.Display}" FontWeight="Bold" FontSize="22"/>
+                                                    <TextBlock Text="moments" Style="{StaticResource Tertiary}" Margin="0,2,0,0"/>
+                                                </StackPanel>
+                                                <StackPanel>
+                                                    <TextBlock Text="{Binding TodayLowered}" FontFamily="{StaticResource Font.Display}" FontWeight="Bold" FontSize="22"/>
+                                                    <TextBlock Text="music lowered" Style="{StaticResource Tertiary}" Margin="0,2,0,0"/>
+                                                </StackPanel>
+                                                <StackPanel>
+                                                    <TextBlock Text="{Binding TodayApps}" FontFamily="{StaticResource Font.Display}" FontWeight="Bold" FontSize="22"/>
+                                                    <TextBlock Text="apps heard" Style="{StaticResource Tertiary}" Margin="0,2,0,0"/>
+                                                </StackPanel>
+                                            </UniformGrid>
+                                        </StackPanel>
+                                    </Border>
+                                </StackPanel>
+                            </Grid>
+
+                            <Grid Margin="0,16,0,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="1.55*"/>
+                                    <ColumnDefinition Width="16"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+
+                                <!-- Moments: what Earshot heard and what it did -->
+                                <Border Style="{StaticResource Card}" Padding="20,18,20,16">
+                                    <StackPanel>
+                                        <DockPanel>
+                                            <ItemsControl DockPanel.Dock="Right" ItemsSource="{Binding CueStats}" VerticalAlignment="Center">
+                                                <ItemsControl.ItemsPanel>
+                                                    <ItemsPanelTemplate><StackPanel Orientation="Horizontal"/></ItemsPanelTemplate>
+                                                </ItemsControl.ItemsPanel>
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate>
+                                                        <StackPanel Orientation="Horizontal" Margin="12,0,0,0" ToolTip="{Binding Title}">
+                                                            <Ellipse Width="6" Height="6" Fill="{Binding Brush}" VerticalAlignment="Center"/>
+                                                            <TextBlock Text="{Binding Count}" Style="{StaticResource Tertiary}" Margin="5,0,0,0" VerticalAlignment="Center"/>
+                                                        </StackPanel>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                            <StackPanel>
+                                                <TextBlock Text="Moments" Style="{StaticResource SectionTitle}"/>
+                                                <TextBlock Text="What Earshot heard and what it did" Style="{StaticResource Tertiary}" Margin="0,3,0,2"/>
+                                            </StackPanel>
+                                        </DockPanel>
+                                        <ItemsControl ItemsSource="{Binding RecentCues}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <Grid Margin="0,11,0,0">
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="Auto"/>
+                                                            <ColumnDefinition Width="*"/>
+                                                            <ColumnDefinition Width="40"/>
+                                                        </Grid.ColumnDefinitions>
+                                                        <Border Width="26" Height="26" CornerRadius="8" Background="{DynamicResource SurfaceSunken}" VerticalAlignment="Center">
+                                                            <Ellipse Width="7" Height="7" Fill="{Binding Brush}"/>
+                                                        </Border>
+                                                        <StackPanel Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center">
+                                                            <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                                                            <TextBlock Text="{Binding Outcome}" Style="{StaticResource Tertiary}" TextTrimming="CharacterEllipsis" Margin="0,1,0,0"/>
+                                                        </StackPanel>
+                                                        <TextBlock Grid.Column="2" Text="{Binding Ago}" Style="{StaticResource Tertiary}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                                    </Grid>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                        <TextBlock Text="Nothing yet. Each time Earshot steps in, you'll see what it heard and how far it lowered your music."
+                                                   Style="{StaticResource Secondary}" Margin="0,12,0,2"
+                                                   Visibility="{Binding HasRecentCues, Converter={StaticResource InverseBoolToVisibility}}"/>
+                                    </StackPanel>
+                                </Border>
+
+                                <!-- The preset that shapes how it reacts -->
+                                <Border Grid.Column="2" Style="{StaticResource Card}" Padding="20,18,20,14" VerticalAlignment="Top">
+                                    <StackPanel>
+                                        <TextBlock Text="Preset" Style="{StaticResource SectionTitle}"/>
+                                        <TextBlock Text="{Binding PresetContext}" Style="{StaticResource Tertiary}" Margin="0,3,0,0" TextTrimming="CharacterEllipsis"/>
+                                        <ComboBox Style="{StaticResource PresetCombo}" Margin="0,12,0,0" HorizontalAlignment="Stretch"
+                                                  ItemsSource="{Binding Presets}" SelectedItem="{Binding CurrentPreset}"/>
+                                        <StackPanel Orientation="Horizontal" Margin="-8,6,0,-6">
+                                            <Button Style="{StaticResource LinkButton}" Content="Preview" Command="{Binding PreviewPresetCommand}" CommandParameter="{Binding CurrentPreset}"/>
+                                            <Button Style="{StaticResource LinkButton}" Content="Customize" Command="{Binding CustomizePresetCommand}" CommandParameter="{Binding CurrentPreset}"/>
+                                        </StackPanel>
+                                    </StackPanel>
+                                </Border>
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+                </Grid>
             </ScrollViewer>
             <!-- ============================================================ Games -->
             <ScrollViewer Grid.Row="1" Style="{StaticResource PageScroll}"
                           Visibility="{Binding Page, Converter={StaticResource EqualsToVisibility}, ConverterParameter=Games}">
                 <StackPanel Style="{StaticResource PageBody}">
+                    <Border Style="{StaticResource SegmentBar}" HorizontalAlignment="Left" Margin="0,0,0,18">
+                        <StackPanel Orientation="Horizontal">
+                            <RadioButton Style="{StaticResource Segment}" Content="Games" GroupName="AppsTabA"
+                                         IsChecked="{Binding Page, Converter={StaticResource EqualsToBool}, ConverterParameter=Games}"
+                                         Command="{Binding NavigateCommand}" CommandParameter="Games"/>
+                            <RadioButton Style="{StaticResource Segment}" Content="Music apps" GroupName="AppsTabA"
+                                         IsChecked="{Binding Page, Converter={StaticResource EqualsToBool}, ConverterParameter=Music}"
+                                         Command="{Binding NavigateCommand}" CommandParameter="Music"/>
+                        </StackPanel>
+                    </Border>
                     <TextBlock Text="Games" Style="{StaticResource PageTitle}"/>
                     <TextBlock Text="Earshot recognises these games and picks a preset for each. It starts listening the moment one launches."
                                Style="{StaticResource PageSubtitle}"/>
@@ -584,6 +793,16 @@
             <ScrollViewer Grid.Row="1" Style="{StaticResource PageScroll}"
                           Visibility="{Binding Page, Converter={StaticResource EqualsToVisibility}, ConverterParameter=Music}">
                 <StackPanel Style="{StaticResource PageBody}">
+                    <Border Style="{StaticResource SegmentBar}" HorizontalAlignment="Left" Margin="0,0,0,18">
+                        <StackPanel Orientation="Horizontal">
+                            <RadioButton Style="{StaticResource Segment}" Content="Games" GroupName="AppsTabB"
+                                         IsChecked="{Binding Page, Converter={StaticResource EqualsToBool}, ConverterParameter=Games}"
+                                         Command="{Binding NavigateCommand}" CommandParameter="Games"/>
+                            <RadioButton Style="{StaticResource Segment}" Content="Music apps" GroupName="AppsTabB"
+                                         IsChecked="{Binding Page, Converter={StaticResource EqualsToBool}, ConverterParameter=Music}"
+                                         Command="{Binding NavigateCommand}" CommandParameter="Music"/>
+                        </StackPanel>
+                    </Border>
                     <DockPanel>
                         <Button DockPanel.Dock="Right" Style="{StaticResource DarkButton}" VerticalAlignment="Bottom" Margin="0,0,0,4"
                                 Command="{Binding OpenPickerCommand}" CommandParameter="music" AutomationProperties.Name="Add app">
@@ -704,7 +923,7 @@
                                 </Border>
                                 <StackPanel Margin="0,0,20,0">
                                     <TextBlock Text="Floating island" Style="{StaticResource RowTitle}"/>
-                                    <TextBlock Text="A small pill over your game that grows when Earshot lowers the music." Style="{StaticResource RowText}"/>
+                                    <TextBlock Text="A small island at the edge of your screen. It shows what is playing and grows when your music steps aside." Style="{StaticResource RowText}"/>
                                 </StackPanel>
                             </DockPanel>
                             <Rectangle Style="{StaticResource Divider}"/>

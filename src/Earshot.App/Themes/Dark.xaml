@@ -1,38 +1,44 @@
-<!-- Dark palette. Keys must match Light.xaml exactly; ThemeService swaps one for the other.
-     Neutral near-black surfaces with no colour cast, hairline borders, one signal-blue accent
-     used sparingly. Cue colours follow the system palette so they read as information. -->
+<!-- Dark palette: night sky. Keys must match Light.xaml exactly; ThemeService swaps one for the other.
+     Deep navy-black surfaces that continue the night sky above them, hairline borders with a cool cast,
+     one periwinkle-blue accent used sparingly. Cue colours follow the system palette so they read as
+     information. -->
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-    <Color x:Key="C.Accent">#3B82F6</Color>
+    <Color x:Key="C.Accent">#6F8CFF</Color>
 
-    <SolidColorBrush x:Key="Window" Color="#09090B"/>
-    <SolidColorBrush x:Key="Sidebar" Color="#0E0E11"/>
-    <SolidColorBrush x:Key="Surface" Color="#141417"/>
-    <SolidColorBrush x:Key="SurfaceSolid" Color="#1A1A1E"/>
-    <SolidColorBrush x:Key="SurfaceSunken" Color="#0F0F12"/>
-    <SolidColorBrush x:Key="Hover" Color="#0FFFFFFF"/>
-    <SolidColorBrush x:Key="Pressed" Color="#1AFFFFFF"/>
-    <SolidColorBrush x:Key="Border" Color="#14FFFFFF"/>
-    <SolidColorBrush x:Key="BorderStrong" Color="#26FFFFFF"/>
-    <SolidColorBrush x:Key="GlassEdge" Color="#14FFFFFF"/>
-    <SolidColorBrush x:Key="Text" Color="#F4F4F5"/>
-    <SolidColorBrush x:Key="Text2" Color="#A1A1AA"/>
-    <SolidColorBrush x:Key="Text3" Color="#63636B"/>
-    <SolidColorBrush x:Key="Accent" Color="#3B82F6"/>
-    <SolidColorBrush x:Key="AccentGradient" Color="#3B82F6"/>
-    <SolidColorBrush x:Key="AccentText" Color="#FFFFFF"/>
-    <SolidColorBrush x:Key="AccentSoft" Color="#1F3B82F6"/>
-    <SolidColorBrush x:Key="AccentBorder" Color="#593B82F6"/>
+    <SolidColorBrush x:Key="Window" Color="#070A14"/>
+    <SolidColorBrush x:Key="Sidebar" Color="#080B17"/>
+    <SolidColorBrush x:Key="Base" Color="#090C18"/>
+    <SolidColorBrush x:Key="Surface" Color="#0F1323"/>
+    <SolidColorBrush x:Key="SurfaceSolid" Color="#131829"/>
+    <SolidColorBrush x:Key="SurfaceSunken" Color="#0B0F1D"/>
+    <SolidColorBrush x:Key="Hover" Color="#0DFFFFFF"/>
+    <SolidColorBrush x:Key="Pressed" Color="#17FFFFFF"/>
+    <SolidColorBrush x:Key="Selected" Color="#14FFFFFF"/>
+    <SolidColorBrush x:Key="Border" Color="#12C8D2FF"/>
+    <SolidColorBrush x:Key="BorderStrong" Color="#24C8D2FF"/>
+    <SolidColorBrush x:Key="GlassEdge" Color="#1FFFFFFF"/>
+    <SolidColorBrush x:Key="Glass" Color="#6B0A1030"/>
+    <SolidColorBrush x:Key="Text" Color="#EEF1F8"/>
+    <SolidColorBrush x:Key="Text2" Color="#9AA2B8"/>
+    <SolidColorBrush x:Key="Text3" Color="#5E6680"/>
+    <SolidColorBrush x:Key="HeroText" Color="#F4F6FC"/>
+    <SolidColorBrush x:Key="HeroText2" Color="#B3BCD6"/>
+    <SolidColorBrush x:Key="Accent" Color="#6F8CFF"/>
+    <SolidColorBrush x:Key="AccentGradient" Color="#6F8CFF"/>
+    <SolidColorBrush x:Key="AccentText" Color="#070A14"/>
+    <SolidColorBrush x:Key="AccentSoft" Color="#1F6F8CFF"/>
+    <SolidColorBrush x:Key="AccentBorder" Color="#596F8CFF"/>
     <SolidColorBrush x:Key="Success" Color="#30D158"/>
     <SolidColorBrush x:Key="SuccessSoft" Color="#1C30D158"/>
     <SolidColorBrush x:Key="Warning" Color="#FF9F0A"/>
     <SolidColorBrush x:Key="WarningSoft" Color="#1FFF9F0A"/>
     <SolidColorBrush x:Key="Danger" Color="#FF453A"/>
-    <SolidColorBrush x:Key="Track" Color="#1FFFFFFF"/>
-    <SolidColorBrush x:Key="Inverse" Color="#F4F4F5"/>
-    <SolidColorBrush x:Key="InverseText" Color="#09090B"/>
-    <SolidColorBrush x:Key="Scrim" Color="#99000000"/>
-    <SolidColorBrush x:Key="ScrollThumbFill" Color="#2EFFFFFF"/>
+    <SolidColorBrush x:Key="Track" Color="#1CC8D2FF"/>
+    <SolidColorBrush x:Key="Inverse" Color="#EEF1F8"/>
+    <SolidColorBrush x:Key="InverseText" Color="#070A14"/>
+    <SolidColorBrush x:Key="Scrim" Color="#99030510"/>
+    <SolidColorBrush x:Key="ScrollThumbFill" Color="#2EC8D2FF"/>
     <SolidColorBrush x:Key="Footstep" Color="#FF9F0A"/>
     <SolidColorBrush x:Key="Voice" Color="#64D2FF"/>
     <SolidColorBrush x:Key="Utility" Color="#30D158"/>

@@ -8,8 +8,8 @@
                     xmlns:c="clr-namespace:Earshot.App.Controls">
 
     <!-- ============================================================ Typography -->
-    <FontFamily x:Key="Font.Text">Segoe UI Variable Text, Segoe UI</FontFamily>
-    <FontFamily x:Key="Font.Display">Segoe UI Variable Display, Segoe UI</FontFamily>
+    <FontFamily x:Key="Font.Text">pack://application:,,,/Earshot;component/Assets/Fonts/#Plus Jakarta Sans, Segoe UI Variable Text, Segoe UI</FontFamily>
+    <FontFamily x:Key="Font.Display">pack://application:,,,/Earshot;component/Assets/Fonts/#Plus Jakarta Sans, Segoe UI Variable Display, Segoe UI</FontFamily>
     <FontFamily x:Key="Font.Icons">Segoe Fluent Icons, Segoe MDL2 Assets</FontFamily>
 
     <BooleanToVisibilityConverter x:Key="BoolToVisibility"/>
@@ -229,6 +229,97 @@
                 </ControlTemplate>
             </Setter.Value>
         </Setter>
+    </Style>
+
+    <!-- ============================================================ Icon rail: icon over a small label, a pip marks the page -->
+    <Style x:Key="RailItem" TargetType="RadioButton">
+        <Setter Property="Width" Value="60"/>
+        <Setter Property="Height" Value="56"/>
+        <Setter Property="Margin" Value="0,2"/>
+        <Setter Property="Cursor" Value="Hand"/>
+        <Setter Property="Foreground" Value="{DynamicResource Text3}"/>
+        <Setter Property="FontSize" Value="10.5"/>
+        <Setter Property="FontWeight" Value="SemiBold"/>
+        <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="RadioButton">
+                    <Grid Background="Transparent">
+                        <Border x:Name="Bd" CornerRadius="14" Background="Transparent" BorderThickness="1" BorderBrush="Transparent"/>
+                        <Border x:Name="Pip" Width="3" Height="18" CornerRadius="1.5" Background="{DynamicResource Accent}"
+                                HorizontalAlignment="Left" Margin="-8,0,0,0" Opacity="0"/>
+                        <StackPanel VerticalAlignment="Center">
+                            <c:LineIcon x:Name="Icon" Data="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}" Width="20" Height="20"
+                                        Stroke="{Binding Foreground, RelativeSource={RelativeSource TemplatedParent}}" Thickness="1.8"/>
+                            <ContentPresenter HorizontalAlignment="Center" Margin="0,5,0,0"/>
+                        </StackPanel>
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Hover}"/>
+                            <Setter Property="Foreground" Value="{DynamicResource Text2}"/>
+                        </Trigger>
+                        <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource AccentBorder}"/>
+                        </Trigger>
+                        <Trigger Property="IsChecked" Value="True">
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Selected}"/>
+                            <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Border}"/>
+                            <Setter TargetName="Pip" Property="Opacity" Value="1"/>
+                            <Setter TargetName="Icon" Property="Stroke" Value="{DynamicResource Text}"/>
+                            <Setter Property="Foreground" Value="{DynamicResource Text}"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- A round play / pause button: light disc, dark glyph. -->
+    <Style x:Key="PlayButton" TargetType="Button">
+        <Setter Property="Width" Value="36"/>
+        <Setter Property="Height" Value="36"/>
+        <Setter Property="Cursor" Value="Hand"/>
+        <Setter Property="Background" Value="{DynamicResource HeroText}"/>
+        <Setter Property="Foreground" Value="{DynamicResource Window}"/>
+        <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Grid x:Name="Body" RenderTransformOrigin="0.5,0.5">
+                        <Ellipse Fill="{TemplateBinding Background}"/>
+                        <Ellipse x:Name="Ring" Stroke="{DynamicResource AccentBorder}" StrokeThickness="2" Margin="-3" Opacity="0"/>
+                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Body" Property="RenderTransform">
+                                <Setter.Value><ScaleTransform ScaleX="1.05" ScaleY="1.05"/></Setter.Value>
+                            </Setter>
+                        </Trigger>
+                        <Trigger Property="IsPressed" Value="True">
+                            <Setter TargetName="Body" Property="RenderTransform">
+                                <Setter.Value><ScaleTransform ScaleX="0.95" ScaleY="0.95"/></Setter.Value>
+                            </Setter>
+                        </Trigger>
+                        <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter TargetName="Ring" Property="Opacity" Value="1"/>
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter Property="Opacity" Value="0.4"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- A label chip on a row: what role an app plays. -->
+    <Style x:Key="Chip" TargetType="Border">
+        <Setter Property="CornerRadius" Value="6"/>
+        <Setter Property="Padding" Value="6,1,6,2"/>
+        <Setter Property="Background" Value="{DynamicResource SurfaceSunken}"/>
+        <Setter Property="VerticalAlignment" Value="Center"/>
     </Style>
 
     <!-- ============================================================ Segmented control (RadioButtons in a SegmentBar) -->

@@ -259,6 +259,7 @@ public partial class App : Application
             int themeArg = Array.FindIndex(args, a => a.Equals("--theme", StringComparison.OrdinalIgnoreCase));
             string theme = themeArg >= 0 && themeArg + 1 < args.Length ? args[themeArg + 1] : "dark";
             ThemeService.Initialize(theme);
+            Controls.SkyBand.Synchronous = true;
             _viewModel = new MainViewModel(new AdaptiveAudioEngine(Path.Combine(folder, "engine")), _store, _settings, (_, _) => true);
             var window = new MainWindow(_viewModel);
             foreach (var page in new[] { "Home", "Games", "Presets", "Music", "Settings" })

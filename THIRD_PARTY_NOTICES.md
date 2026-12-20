@@ -13,3 +13,8 @@ THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH RE
 ## Simple Icons (src/Earshot.App/Icons/BrandIcons.g.cs)
 
 Brand glyphs and colours from Simple Icons (https://simpleicons.org), released under CC0 1.0. The brands themselves are trademarks of their owners; they are shown only to identify the user's own apps.
+
+## Plus Jakarta Sans
+
+Copyright 2020 The Plus Jakarta Sans Project Authors (https://github.com/tokotype/PlusJakartaSans). Licensed under the SIL Open Font License 1.1; the full text ships in src/Earshot.App/Assets/Fonts/OFL.txt.
+

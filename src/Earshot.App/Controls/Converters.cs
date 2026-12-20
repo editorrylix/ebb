@@ -4,23 +4,35 @@ using System.Windows.Data;
 
 namespace Earshot.App.Controls;
 
-/// <summary>Visible when the bound value's string equals the parameter (page switching).</summary>
+/// <summary>Visible when the bound value's string equals the parameter, or one of "A|B" (page switching).</summary>
 public sealed class EqualsToVisibilityConverter : IValueConverter
 {
     public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture) =>
-        string.Equals(value?.ToString(), parameter?.ToString(), StringComparison.Ordinal) ? Visibility.Visible : Visibility.Collapsed;
+        EqualsToBoolConverter.Matches(value, parameter) ? Visibility.Visible : Visibility.Collapsed;
 
     public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) => Binding.DoNothing;
 }
 
-/// <summary>True when the bound value's string equals the parameter; setting true writes the parameter back.</summary>
+/// <summary>
+/// True when the bound value's string equals the parameter, or one of "A|B"; setting true writes the
+/// parameter (its first choice) back.
+/// </summary>
 public sealed class EqualsToBoolConverter : IValueConverter
 {
-    public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture) =>
-        string.Equals(value?.ToString(), parameter?.ToString(), StringComparison.Ordinal);
+    public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture) => Matches(value, parameter);
 
     public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) =>
-        value is true ? parameter ?? Binding.DoNothing : Binding.DoNothing;
+        value is true && parameter?.ToString() is { } p ? p.Split('|')[0] : Binding.DoNothing;
+
+    internal static bool Matches(object? value, object? parameter)
+    {
+        string? v = value?.ToString(), p = parameter?.ToString();
+        if (v is null || p is null) return false;
+        if (!p.Contains('|')) return string.Equals(v, p, StringComparison.Ordinal);
+        foreach (var part in p.Split('|'))
+            if (string.Equals(v, part, StringComparison.Ordinal)) return true;
+        return false;
+    }
 }
 
 public sealed class InverseBoolToVisibilityConverter : IValueConverter

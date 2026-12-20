@@ -18,8 +18,7 @@ public partial class MainWindow : Window
         InitializeComponent();
         _viewModel = viewModel;
         DataContext = viewModel;
-        Graph.Engine = viewModel.Engine;
-        HeroIsland.Controller = viewModel.Island;
+        Tide.Controller = viewModel.Island;
         Rim.Controller = viewModel.Island;
         Services.ThemeService.Track(this);
 

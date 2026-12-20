@@ -90,6 +90,7 @@ public sealed partial class MainViewModel : ObservableObject
         _liveTimer = new DispatcherTimer(DispatcherPriority.Render) { Interval = TimeSpan.FromMilliseconds(50) };
         _liveTimer.Tick += (_, _) => LiveTick();
         _liveTimer.Start();
+        InitNow();
 
         engine.StatusChanged += (_, status) => Application.Current?.Dispatcher.BeginInvoke(() => ApplyStatus(status));
         engine.RunningGamesChanged += (_, _) => Application.Current?.Dispatcher.BeginInvoke(ApplyRunningGames);
@@ -223,6 +224,7 @@ public sealed partial class MainViewModel : ObservableObject
         MusicGain = gain;
         MusicVolumeText = $"{gain * 100:0}%";
         DuckText = duck < 0.3 ? "Full volume" : $"Lowered {duck:0} dB";
+        NowLive(duck);
 
         double now = _engine.Now;
         foreach (var cue in _engine.GetCues(_lastCueTime))
@@ -239,6 +241,7 @@ public sealed partial class MainViewModel : ObservableObject
             var preset = _engine.ActivePreset;
             double depth = preset.Ducking.MaxDuckDb * _settings.DuckStrength * cue.Importance;
             RecentCues.Insert(0, new RecentCueViewModel(cue.Category, cue.Time, cue.Importance, depth));
+            if (cue.Importance >= 0.02) CountMoment();
             while (RecentCues.Count > RecentCueCount) RecentCues.RemoveAt(RecentCues.Count - 1);
         }
         HasRecentCues = RecentCues.Count > 0;
@@ -271,6 +274,7 @@ public sealed partial class MainViewModel : ObservableObject
             1 => "Earshot manages its volume.",
             _ => string.Join(", ", names),
         };
+        NowSlow();
     }
 
     private void ApplyRunningGames()
