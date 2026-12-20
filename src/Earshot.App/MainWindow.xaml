@@ -732,6 +732,13 @@
                                     <TextBlock Text="Song, artist and artwork from Spotify or your player." Style="{StaticResource RowText}"/>
                                 </StackPanel>
                             </CheckBox>
+                            <Rectangle Style="{StaticResource Divider}"/>
+                            <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding IslandInGames}" Margin="0,12">
+                                <StackPanel>
+                                    <TextBlock Text="Show over games" Style="{StaticResource RowTitle}"/>
+                                    <TextBlock Text="A tiny pill while the music dips for a sound. Clutch always shows." Style="{StaticResource RowText}"/>
+                                </StackPanel>
+                            </CheckBox>
                         </StackPanel>
                     </Border>
 
@@ -1020,5 +1027,8 @@
                 </DockPanel>
             </Border>
         </Grid>
+
+        <!-- The watery edge, drawn over everything inside the frame. -->
+        <c:LiquidRim x:Name="Rim" Grid.ColumnSpan="2"/>
     </Grid>
 </Window>

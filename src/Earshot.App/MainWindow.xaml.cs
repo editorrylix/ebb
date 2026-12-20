@@ -20,6 +20,7 @@ public partial class MainWindow : Window
         DataContext = viewModel;
         Graph.Engine = viewModel.Engine;
         HeroIsland.Controller = viewModel.Island;
+        Rim.Controller = viewModel.Island;
         Services.ThemeService.Track(this);
 
         SourceInitialized += (_, _) => UseRoundedCorners();
@@ -88,7 +89,14 @@ public partial class MainWindow : Window
     }
 
     private bool _haloRunning;
-    private void Minimize_Click(object sender, RoutedEventArgs e) => WindowState = WindowState.Minimized;
+    /// <summary>The minimise button: the app pours the window back into the island, if it can.</summary>
+    public event EventHandler? MinimizeRequested;
+
+    private void Minimize_Click(object sender, RoutedEventArgs e)
+    {
+        if (MinimizeRequested is { } handler) handler(this, EventArgs.Empty);
+        else WindowState = WindowState.Minimized;
+    }
 
     private void Maximize_Click(object sender, RoutedEventArgs e) =>
         WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;

@@ -89,7 +89,7 @@ public partial class App : Application
         _viewModel = new MainViewModel(_engine, _store, _settings, (name, gesture) => _hotkey.Register(name, gesture));
 
         _tray = new TrayIcon(_settings.ToggleHotkey);
-        _tray.OpenRequested += (_, _) => ShowMainWindow();
+        _tray.OpenRequested += (_, _) => OpenFromHome();
         _tray.ToggleRequested += (_, _) => _viewModel.ToggleEnabledCommand.Execute(null);
         _tray.ClutchRequested += (_, _) => _viewModel.ToggleClutchCommand.Execute(null);
         _tray.PresetRequested += (_, id) =>
@@ -117,7 +117,7 @@ public partial class App : Application
             while (_showEvent.WaitOne())
             {
                 if (Volatile.Read(ref _shuttingDown) == 1) return;
-                Dispatcher.BeginInvoke(ShowMainWindow);
+                Dispatcher.BeginInvoke(OpenFromHome);
             }
         }) { IsBackground = true, Name = "Earshot single-instance listener" };
         listener.Start();
@@ -133,17 +133,37 @@ public partial class App : Application
     /// <summary>The island was clicked: the dashboard morphs out of it (or comes forward if it is already open).</summary>
     private void OpenFromIsland(Rect pill)
     {
-        if (_window is { IsVisible: true } open && open.WindowState != WindowState.Minimized)
+        if (_morphing) return;
+        EnsureMainWindow();
+        var window = _window!;
+        var area = SystemParameters.WorkArea;
+
+        // Already open behind other windows: it still grows out of the island, then comes forward.
+        if (window.IsVisible && window.WindowState != WindowState.Minimized)
         {
-            open.Activate();
+            if (window.IsActive) return;
+            var current = window.WindowState == WindowState.Maximized
+                ? area
+                : new Rect(window.Left, window.Top, window.ActualWidth, window.ActualHeight);
+            var shot = Island.MorphWindow.Snapshot(window, current.Size);
+            _island?.Suppress(1.1);
+            _morphing = true;
+            Island.MorphWindow.Play(pill, current, shot, BackgroundOf(window), () =>
+            {
+                _morphing = false;
+                window.Activate();
+            }, Services.ThemeService.ReduceMotion);
             return;
         }
 
-        EnsureMainWindow();
-        var window = _window!;
-        if (window.WindowState == WindowState.Minimized) window.WindowState = WindowState.Normal;
+        // Minimised: the window is restored only once the morph lands (without Windows' own animation),
+        // so it doesn't pop up underneath first. Its last position is in RestoreBounds.
+        if (window.WindowState == WindowState.Minimized && !window.RestoreBounds.IsEmpty)
+        {
+            window.Left = window.RestoreBounds.Left;
+            window.Top = window.RestoreBounds.Top;
+        }
 
-        var area = SystemParameters.WorkArea;
         double width = Math.Min(window.Width, area.Width), height = Math.Min(window.Height, area.Height);
         double left = double.IsNaN(window.Left) || window.Left < area.Left - width + 40 || window.Left > area.Right - 40
             ? area.Left + (area.Width - width) / 2 : window.Left;
@@ -152,10 +172,12 @@ public partial class App : Application
         var target = window.WindowState == WindowState.Maximized ? area : new Rect(left, top, width, height);
 
         var snapshot = Island.MorphWindow.Snapshot(window, target.Size);
-        var end = (window.Background as SolidColorBrush)?.Color ?? Colors.Black;
+        var end = BackgroundOf(window);
         _island?.Suppress(1.1);
+        _morphing = true;
         Island.MorphWindow.Play(pill, target, snapshot, end, () =>
         {
+            _morphing = false;
             window.WindowStartupLocation = WindowStartupLocation.Manual;
             if (window.WindowState == WindowState.Normal)
             {
@@ -169,6 +191,54 @@ public partial class App : Application
             restore.Tick += (_, _) => { restore.Stop(); SetTransitions(window, enabled: true); };
             restore.Start();
         }, Services.ThemeService.ReduceMotion);
+    }
+
+    private bool _morphing;
+
+    /// <summary>Tray or second launch: the dashboard grows out of where the island rests.</summary>
+    private void OpenFromHome()
+    {
+        if (_island is null) ShowMainWindow();
+        else OpenFromIsland(_island.HomePill());
+    }
+
+    private static Color BackgroundOf(Window window) => (window.Background as SolidColorBrush)?.Color ?? Colors.Black;
+
+    /// <summary>
+    /// Minimise or close-to-tray: the dashboard pours back into the island's notch. The real window
+    /// goes away at once (without Windows' own animation) and a stand-in shrinks into the pill.
+    /// </summary>
+    private void CollapseToIsland(bool minimize)
+    {
+        var window = _window;
+        if (window is null || !window.IsVisible || window.WindowState == WindowState.Minimized || _island is null)
+        {
+            if (window is not null && minimize) window.WindowState = WindowState.Minimized;
+            else window?.Hide();
+            return;
+        }
+        var from = window.WindowState == WindowState.Maximized
+            ? SystemParameters.WorkArea
+            : new Rect(window.Left, window.Top, window.ActualWidth, window.ActualHeight);
+        var shot = Island.MorphWindow.Snapshot(window, from.Size);
+        var background = BackgroundOf(window);
+
+        SetTransitions(window, enabled: false);
+        if (minimize) window.WindowState = WindowState.Minimized;
+        else window.Hide();
+        var restore = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(400) };
+        restore.Tick += (_, _) => { restore.Stop(); SetTransitions(window, enabled: true); };
+        restore.Start();
+
+        _island.Suppress(0.5);
+        Island.MorphWindow.PlayBack(from, _island.HomePill(), shot, background, null, Services.ThemeService.ReduceMotion);
+    }
+
+    /// <summary>Keeps the island out of the way while the dashboard is the thing in front.</summary>
+    private void TrackDashboard()
+    {
+        if (_window is null || _viewModel is null) return;
+        _viewModel.Island.DashboardActive = _window.IsVisible && _window.IsActive && _window.WindowState != WindowState.Minimized;
     }
 
     /// <summary>
@@ -223,11 +293,16 @@ public partial class App : Application
     {
         if (_window is not null) return;
         _window = new MainWindow(_viewModel);
+        _window.MinimizeRequested += (_, _) => CollapseToIsland(minimize: true);
+        _window.Activated += (_, _) => TrackDashboard();
+        _window.Deactivated += (_, _) => TrackDashboard();
+        _window.StateChanged += (_, _) => TrackDashboard();
+        _window.IsVisibleChanged += (_, _) => TrackDashboard();
         _window.Closing += (_, args) =>
         {
             if (Volatile.Read(ref _shuttingDown) == 1 || !_settings.MinimizeToTrayOnClose) return;
             args.Cancel = true;
-            _window.Hide();
+            CollapseToIsland(minimize: false);
             if (!_shownTrayHint)
             {
                 _shownTrayHint = true;
@@ -237,6 +312,7 @@ public partial class App : Application
         _window.Closed += (_, _) =>
         {
             _window = null;
+            if (_viewModel is not null) _viewModel.Island.DashboardActive = false;
             if (!_settings.MinimizeToTrayOnClose) Quit();
         };
     }

@@ -78,6 +78,9 @@ public sealed class AppSettings
     /// <summary>Show the song that's playing in the island.</summary>
     public bool IslandNowPlaying { get; set; } = true;
 
+    /// <summary>Show the small ducking pill over games (clutch and the game's hello always show).</summary>
+    public bool IslandInGames { get; set; } = true;
+
     /// <summary>Process names the user said are not games, so Earshot stops suggesting them.</summary>
     public List<string> IgnoredSuggestions { get; set; } = new();
 

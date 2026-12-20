@@ -84,6 +84,16 @@ public partial class IslandWindow : Window
         }
     }
 
+    /// <summary>Where the resting pill sits on screen (DIPs), for the dashboard to pour back into.</summary>
+    public Rect HomePill()
+    {
+        var area = SystemParameters.WorkArea;
+        const double w = 190, h = OverlayIsland.CompactHeight;
+        double x = area.Left + (area.Width - w) / 2;
+        double y = _position == "bottom" ? area.Bottom - OverlayIsland.Edge - h : area.Top;
+        return new Rect(x, y, w, h);
+    }
+
     /// <summary>Top or bottom centre of the primary screen's work area.</summary>
     private void Place()
     {

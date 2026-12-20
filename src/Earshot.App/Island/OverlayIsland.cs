@@ -29,8 +29,8 @@ public sealed class OverlayIsland : FrameworkElement, IFrameAnimated
     private static readonly Color Gray = Color.FromRgb(0x9A, 0x9A, 0xA1);
     private static readonly Color Dim = Color.FromRgb(0x5E, 0x5E, 0x65);
     private static readonly Color Raised = Color.FromRgb(0x1F, 0x1F, 0x22);
-    private const double CompactHeight = 38;
-    private const double Edge = 12;
+    public const double CompactHeight = 38;
+    public const double Edge = 12;
 
     private readonly Spring _w = new(0.44, 0.78, 140);
     private readonly Spring _h = new(0.44, 0.84, CompactHeight);
@@ -139,7 +139,8 @@ public sealed class OverlayIsland : FrameworkElement, IFrameAnimated
     {
         var c = _controller;
         double now = FrameTicker.Now;
-        if (c is null || now < _suppressUntil || OverlayMode == "off") return View.None;
+        // While the dashboard is in front the island *is* the dashboard: it steps away.
+        if (c is null || now < _suppressUntil || OverlayMode == "off" || c.DashboardActive) return View.None;
 
         if (ForceExpanded || IsMouseOver && now - _hoverSince >= 0.14) _expanded = true;
         else if (!IsMouseOver && _expanded && now - _leftAt >= 0.3) _expanded = false;
@@ -173,7 +174,7 @@ public sealed class OverlayIsland : FrameworkElement, IFrameAnimated
                 double name = _text.Get(_controller?.GameName ?? "", 12.5, TextCache.TextSemi, Colors.White, 160).WidthIncludingTrailingWhitespace;
                 return (Math.Clamp(8 + 22 + 10 + name + 14 + 26 + 14, 180, 290), CompactHeight, CompactHeight / 2);
             }
-            case View.Ducking: return (304, CompactHeight, CompactHeight / 2);
+            case View.Ducking: return (108, CompactHeight, CompactHeight / 2);
             case View.Clutch: return (250, CompactHeight, CompactHeight / 2);
             case View.Announce:
             {
@@ -466,29 +467,52 @@ public sealed class OverlayIsland : FrameworkElement, IFrameAnimated
         var c = _controller!;
         var s = _pill;
         double cy = s.Top + s.Height / 2;
+        // Deliberately wordless: what has priority on the left, how far the music has stepped back on the
+        // right. Hovering opens the full card with names and numbers.
         bool recent = c.InGame && _cue.HasValue && FrameTicker.Now - _cueAt < 3;
         var category = _cue?.Category ?? CueCategory.Footstep;
-        var color = recent ? IslandController.CueColor(category) : IslandController.White;
-        string icon = recent ? IslandController.CueIcon(category) : Lucide.Volume1;
-        string label = recent ? IslandController.CueLabel(category)
-            : !c.InGame && c.GameName.Length > 0 ? c.GameName
-            : c.CallName ?? "Lowering music";
+        var color = recent ? IslandController.CueColor(category) : Colors.White;
 
-        var dot = new Point(s.Left + 6 + 12, cy);
-        // Outside games the app that has priority is the subject: show its own icon.
+        var left = new Point(s.Left + 8 + 11, cy);
         if (!c.InGame && GameIcon() is { } appIcon)
-            DrawImageTile(dc, appIcon, new Rect(dot.X - 11, cy - 11, 22, 22), 6);
+            DrawImageTile(dc, appIcon, new Rect(left.X - 11, cy - 11, 22, 22), 6);
         else
-        {
-            dc.DrawEllipse(B(Color.FromArgb(0x33, color.R, color.G, color.B)), null, dot, 12, 12);
-            IconGeometry.Draw(dc, icon, dot, 14, B(color), 2.2);
-        }
-        var text = _text.Get(label, 12.5, TextCache.TextSemi, Colors.White, 150);
-        dc.DrawText(text, new Point(dot.X + 20, cy - text.Height / 2));
+            IconGeometry.Draw(dc, recent ? IslandController.CueIcon(category) : Lucide.Volume1, left, 16, B(color), 2.1);
 
-        var db = _text.Get($"\u2212{c.DuckDb:0} dB", 12.5, TextCache.TextSemi, color);
-        dc.DrawText(db, new Point(s.Right - 16 - db.Width, cy - db.Height / 2));
-        IconGeometry.Draw(dc, Lucide.Music, new Point(s.Right - 16 - db.Width - 12, cy), 13, B(Gray), 2);
+        // The arc: a thin ring that fills as the music goes down, in the cue's colour.
+        var centre = new Point(s.Right - 8 - 11, cy);
+        const double radius = 8.5;
+        dc.DrawEllipse(null, Pen(Color.FromArgb(0x38, 0xFF, 0xFF, 0xFF), 2.2), centre, radius, radius);
+        double fraction = Math.Clamp(c.DuckDb / 24, 0.04, 0.999);
+        dc.DrawGeometry(null, Pen(color, 2.2), Arc(centre, radius, fraction));
+        IconGeometry.Draw(dc, Lucide.Music, centre, 8.5, B(Color.FromArgb(0xB0, 0xFF, 0xFF, 0xFF)), 2.2);
+    }
+
+    /// <summary>A clockwise arc from twelve o'clock covering <paramref name="fraction"/> of the circle.</summary>
+    private static StreamGeometry Arc(Point centre, double radius, double fraction)
+    {
+        double angle = fraction * 2 * Math.PI;
+        var start = new Point(centre.X, centre.Y - radius);
+        var end = new Point(centre.X + radius * Math.Sin(angle), centre.Y - radius * Math.Cos(angle));
+        var geometry = new StreamGeometry();
+        using (var ctx = geometry.Open())
+        {
+            ctx.BeginFigure(start, false, false);
+            ctx.ArcTo(end, new Size(radius, radius), 0, fraction > 0.5, SweepDirection.Clockwise, true, false);
+        }
+        geometry.Freeze();
+        return geometry;
+    }
+
+    private static readonly Dictionary<(Color, double), Pen> Pens = new();
+
+    private static Pen Pen(Color color, double width)
+    {
+        if (Pens.TryGetValue((color, width), out var hit)) return hit;
+        if (Pens.Count > 128) Pens.Clear();
+        var pen = new Pen(new SolidColorBrush(color), width) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };
+        pen.Freeze();
+        return Pens[(color, width)] = pen;
     }
 
     private void DrawClutch(DrawingContext dc)

@@ -17,7 +17,7 @@ public sealed class MorphWindow : Window
 {
     private readonly MorphSurface _surface;
 
-    private MorphWindow(Rect from, Rect to, ImageSource? snapshot, Color end, Action landed)
+    private MorphWindow(Rect from, Rect to, ImageSource? snapshot, Color end, Action landed, bool reverse)
     {
         WindowStyle = WindowStyle.None;
         AllowsTransparency = true;
@@ -37,7 +37,7 @@ public sealed class MorphWindow : Window
 
         from.Offset(-bounds.Left, -bounds.Top);
         to.Offset(-bounds.Left, -bounds.Top);
-        _surface = new MorphSurface(from, to, snapshot, end, landed);
+        _surface = new MorphSurface(from, to, snapshot, end, landed, reverse);
         Content = _surface;
 
         SourceInitialized += (_, _) =>
@@ -67,7 +67,28 @@ public sealed class MorphWindow : Window
                 window?.Close();
             };
             timer.Start();
-        });
+        }, reverse: false);
+        window.Show();
+    }
+
+    /// <summary>
+    /// The dashboard pouring back into the island: <paramref name="window"/> (already hidden or
+    /// minimised by the caller) shrinks from <paramref name="from"/> into the notch at <paramref name="pill"/>.
+    /// </summary>
+    public static void PlayBack(Rect from, Rect pill, ImageSource? snapshot, Color start, Action? landed, bool reduceMotion)
+    {
+        if (reduceMotion)
+        {
+            landed?.Invoke();
+            return;
+        }
+        MorphWindow? window = null;
+        // Same geometry as opening, run backwards: the surface's "to" is the window, "from" the pill.
+        window = new MorphWindow(pill, from, snapshot, start, () =>
+        {
+            landed?.Invoke();
+            window?.Close();
+        }, reverse: true);
         window.Show();
     }
 
@@ -106,23 +127,29 @@ public sealed class MorphWindow : Window
         private readonly ImageSource? _snapshot;
         private readonly Color _end;
         private readonly Action _landed;
-        // Width leads, height follows a beat later: the pill visibly stretches, then drops open.
-        private readonly Spring _x = new(0.40, 0.86);
-        private readonly Spring _y = new(0.50, 0.84);
+        private readonly bool _reverse;
+        // Opening: width leads, height follows a beat later, so the pill stretches, then drops open.
+        // Closing: height leads, so the window folds into a bar before narrowing into the notch.
+        private readonly Spring _x;
+        private readonly Spring _y;
         private bool _done;
 
-        public MorphSurface(Rect from, Rect to, ImageSource? snapshot, Color end, Action landed)
+        public MorphSurface(Rect from, Rect to, ImageSource? snapshot, Color end, Action landed, bool reverse)
         {
             _from = from;
             _to = to;
             _snapshot = snapshot;
             _end = end;
             _landed = landed;
+            _reverse = reverse;
+            double start = reverse ? 1 : 0;
+            _x = reverse ? new Spring(0.46, 0.92, start) : new Spring(0.40, 0.86, start);
+            _y = reverse ? new Spring(0.34, 0.95, start) : new Spring(0.50, 0.84, start);
             _x.Precision = _y.Precision = 0.0015;
             Loaded += (_, _) =>
             {
-                _x.Target = 1;
-                _y.Target = 1;
+                _x.Target = reverse ? 0 : 1;
+                _y.Target = reverse ? 0 : 1;
                 FrameTicker.Request(this);
             };
         }
@@ -132,21 +159,22 @@ public sealed class MorphWindow : Window
             bool moving = _x.Step(dt) | _y.Step(dt);
             InvalidateVisual();
             // Land as soon as it is visually there; the last fraction of a pixel isn't worth waiting for.
-            if (!_done && Math.Abs(_x.Value - 1) < 0.01 && Math.Abs(_y.Value - 1) < 0.01 && Math.Abs(_y.Velocity) < 0.3)
+            double goal = _reverse ? 0 : 1;
+            if (!_done && Math.Abs(_x.Value - goal) < 0.01 && Math.Abs(_y.Value - goal) < 0.01 && Math.Abs(_y.Velocity) < 0.3)
             {
                 _done = true;
-                _x.Snap(1);
-                _y.Snap(1);
+                _x.Snap(goal);
+                _y.Snap(goal);
                 InvalidateVisual();
                 _landed();
                 return false;
             }
-            return moving;
+            return moving || !_done;
         }
 
         protected override void OnRender(DrawingContext dc)
         {
-            double px = _x.Value, py = _y.Value;
+            double px = Math.Clamp(_x.Value, -0.05, 1.05), py = Math.Clamp(_y.Value, -0.05, 1.05);
             double left = Lerp(_from.Left, _to.Left, px), right = Lerp(_from.Right, _to.Right, px);
             double top = Lerp(_from.Top, _to.Top, py), bottom = Lerp(_from.Bottom, _to.Bottom, py);
             if (right - left < 1 || bottom - top < 1) return;
@@ -154,6 +182,15 @@ public sealed class MorphWindow : Window
             double startRadius = _from.Height / 2;
             double radius = Lerp(startRadius, 8, Math.Clamp(py * 1.15, 0, 1));
             radius = Math.Min(radius, Math.Min(rect.Width, rect.Height) / 2);
+
+            // Water: the outline ripples hardest mid-flight and goes still as it lands.
+            double travel = Math.Clamp((px + py) / 2, 0, 1);
+            double amplitude = 2.8 * Math.Pow(Math.Sin(Math.PI * travel), 1.3) * Math.Min(1, Math.Min(rect.Width, rect.Height) / 60);
+            var outline = Liquid.Outline(rect, radius, amplitude, FrameTicker.Now * 3.4);
+
+            // Closing: the last stretch dissolves into the notch (the island takes over if it has something to show).
+            double alpha = _reverse ? Math.Clamp(Math.Max(px, py) / 0.12, 0, 1) : 1;
+            if (alpha < 1) dc.PushOpacity(alpha);
 
             // Colour: island black into the dashboard background, then the dashboard itself fades in.
             double c = Smooth(Math.Clamp((py - 0.15) / 0.55, 0, 1));
@@ -171,12 +208,12 @@ public sealed class MorphWindow : Window
                 b.Freeze();
                 dc.DrawRoundedRectangle(b, null, sh, radius + i * 3, radius + i * 3);
             }
-            dc.DrawRoundedRectangle(brush, null, rect, radius, radius);
+            dc.DrawGeometry(brush, null, outline);
 
             double content = Smooth(Math.Clamp((py - 0.45) / 0.5, 0, 1));
             if (_snapshot is not null && content > 0.01)
             {
-                dc.PushClip(new RectangleGeometry(rect, radius, radius));
+                dc.PushClip(outline);
                 dc.PushOpacity(content);
                 // Uniform scale anchored at the top, like an app zooming open: never squashed.
                 double scale = Math.Max(rect.Width / _to.Width, rect.Height / _to.Height);
@@ -185,6 +222,7 @@ public sealed class MorphWindow : Window
                 dc.Pop();
                 dc.Pop();
             }
+            if (alpha < 1) dc.Pop();
         }
 
         private static double Lerp(double a, double b, double t) => a + (b - a) * t;

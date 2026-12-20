@@ -77,6 +77,7 @@ public sealed partial class MainViewModel : ObservableObject
             Hotkey = settings.ToggleHotkey,
             ClutchHotkey = settings.ClutchHotkey,
             ShowNowPlaying = settings.IslandNowPlaying,
+            ShowInGames = settings.IslandInGames,
             GameCount = settings.Games.Count(g => g.Enabled),
         };
         _isWindowsDuckingOn = WindowsDucking.IsActive;
@@ -444,6 +445,19 @@ public sealed partial class MainViewModel : ObservableObject
             if (_settings.IslandNowPlaying == value) return;
             _settings.IslandNowPlaying = value;
             Island.ShowNowPlaying = value;
+            OnPropertyChanged();
+            SettingsChanged();
+        }
+    }
+
+    public bool IslandInGames
+    {
+        get => _settings.IslandInGames;
+        set
+        {
+            if (_settings.IslandInGames == value) return;
+            _settings.IslandInGames = value;
+            Island.ShowInGames = value;
             OnPropertyChanged();
             SettingsChanged();
         }

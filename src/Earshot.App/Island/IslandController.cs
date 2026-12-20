@@ -56,6 +56,19 @@ public sealed class IslandController
     public string? CallName { get; private set; }
     public string PresetName { get; private set; } = "";
 
+    /// <summary>The dashboard is open and in front; the floating island steps away until it isn't.</summary>
+    public bool DashboardActive
+    {
+        get => _dashboardActive;
+        set
+        {
+            if (_dashboardActive == value) return;
+            _dashboardActive = value;
+            Changed?.Invoke(this, EventArgs.Empty);
+        }
+    }
+    private bool _dashboardActive;
+
     /// <summary>A recognised game is being listened to (cue-aware ducking, sessions, presets).</summary>
     public bool InGame => Enabled && State == EngineState.Listening && Mode == EngineMode.Game;
     public bool Enabled { get; private set; } = true;
@@ -150,17 +163,36 @@ public sealed class IslandController
         if (!hosted && Announcement is { } a && a.Until > FrameTicker.Now) return IslandKind.Announce;
         if (Clutch) return IslandKind.Clutch;
         if (InGame)
-            return DuckDb >= 0.75 ? IslandKind.Ducking : IslandKind.Listening;
+            return DuckVisible() && (hosted || ShowInGames) ? IslandKind.Ducking : IslandKind.Listening;
         // Outside games the island only speaks up while the music is actually stepping aside.
-        if (Enabled && DuckDb >= 1.5) return IslandKind.Ducking;
+        if (Enabled && DuckVisible()) return IslandKind.Ducking;
         if (!hosted && MusicActive) return IslandKind.Music;
         return Enabled ? IslandKind.Waiting : IslandKind.Paused;
+    }
+
+    /// <summary>Show the ducking pill over games (clutch and hellos always show).</summary>
+    public bool ShowInGames { get; set; } = true;
+
+    /// <summary>Dips this deep are worth showing; once shown, the pill stays a moment so it never flickers.</summary>
+    public const double VisibleDuckDb = 4;
+    private const double DuckHoldSeconds = 1.0;
+    private double _duckSeenAt = double.NegativeInfinity;
+
+    private bool DuckVisible()
+    {
+        double now = FrameTicker.Now;
+        if (DuckDb >= VisibleDuckDb)
+        {
+            _duckSeenAt = now;
+            return true;
+        }
+        return DuckDb >= 0.75 && now - _duckSeenAt < DuckHoldSeconds;
     }
 
     /// <summary>Whether the floating island has anything to show in the given mode.</summary>
     public bool WantsOverlay(string mode)
     {
-        if (mode == "off") return false;
+        if (mode == "off" || DashboardActive) return false;
         var kind = Kind(hosted: false);
         return kind switch
         {
