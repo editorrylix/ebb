@@ -113,9 +113,9 @@ public sealed class IslandController
         else if (!clutch && previousClutch)
             Announce("Clutch off", "Your music is coming back", Icons.Lucide.LockOpen, White, 1.6);
         else if (!enabled && previousEnabled)
-            Announce("Earshot paused", $"Music stays at your volume · {Hotkey} to resume", Icons.Lucide.Pause, Amber);
+            Announce("Ebb paused", $"Music stays at your volume · {Hotkey} to resume", Icons.Lucide.Pause, Amber);
         else if (enabled && !previousEnabled)
-            Announce("Earshot is back on", Mode == EngineMode.Game ? $"Game mode · {GameName}" : "Your music steps aside for what matters", Icons.Lucide.Play, Green, 1.8);
+            Announce("Ebb is back on", Mode == EngineMode.Game ? $"Game mode · {GameName}" : "Your music steps aside for what matters", Icons.Lucide.Play, Green, 1.8);
 
         Changed?.Invoke(this, EventArgs.Empty);
     }

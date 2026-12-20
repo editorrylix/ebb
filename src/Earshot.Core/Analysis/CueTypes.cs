@@ -1,6 +1,6 @@
 namespace Earshot.Core.Analysis;
 
-/// <summary>The kinds of game sound Earshot recognises.</summary>
+/// <summary>The kinds of game sound Ebb recognises.</summary>
 public enum CueCategory
 {
     /// <summary>Short, body-heavy transients that repeat rhythmically: footsteps and movement.</summary>

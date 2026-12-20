@@ -5,12 +5,12 @@
         xmlns:vm="clr-namespace:Earshot.App.ViewModels"
         xmlns:i="clr-namespace:Earshot.App.Island"
         xmlns:ic="clr-namespace:Earshot.App.Icons"
-        Title="Earshot" Width="1080" Height="720" MinWidth="940" MinHeight="620"
+        Title="Ebb" Width="1080" Height="720" MinWidth="940" MinHeight="620"
         WindowStartupLocation="CenterScreen" WindowStyle="None" ResizeMode="CanResize"
         Background="{DynamicResource Window}" FontFamily="{StaticResource Font.Text}" FontSize="13"
         Foreground="{DynamicResource Text}" UseLayoutRounding="True" SnapsToDevicePixels="True"
         TextOptions.TextFormattingMode="Ideal" TextOptions.TextRenderingMode="ClearType"
-        Icon="pack://application:,,,/Earshot;component/Assets/earshot.ico">
+        Icon="pack://application:,,,/Ebb;component/Assets/earshot.ico">
 
     <WindowChrome.WindowChrome>
         <WindowChrome CaptionHeight="44" ResizeBorderThickness="6" CornerRadius="0" GlassFrameThickness="0" UseAeroCaptionButtons="False"/>
@@ -109,8 +109,8 @@
         <!-- ================================================================ Rail -->
         <Border Background="{DynamicResource Sidebar}" BorderBrush="{DynamicResource Border}" BorderThickness="0,0,1,0" Panel.ZIndex="2">
             <DockPanel Margin="0,16,0,16">
-                <Image DockPanel.Dock="Top" Source="pack://application:,,,/Earshot;component/Assets/logo.png" Width="30" Height="30"
-                       RenderOptions.BitmapScalingMode="HighQuality" Margin="0,0,0,22" ToolTip="Earshot"/>
+                <Image DockPanel.Dock="Top" Source="pack://application:,,,/Ebb;component/Assets/logo.png" Width="30" Height="30"
+                       RenderOptions.BitmapScalingMode="HighQuality" Margin="0,0,0,22" ToolTip="Ebb"/>
 
                 <!-- Listening, with the master switch under it -->
                 <StackPanel DockPanel.Dock="Bottom" HorizontalAlignment="Center" WindowChrome.IsHitTestVisibleInChrome="True">
@@ -228,7 +228,7 @@
                                                         <Setter Property="Text" Value="{Binding TrackArtist}"/>
                                                         <Style.Triggers>
                                                             <DataTrigger Binding="{Binding HasTrack}" Value="False">
-                                                                <Setter Property="Text" Value="Play something, Earshot handles the rest"/>
+                                                                <Setter Property="Text" Value="Play something, Ebb handles the rest"/>
                                                             </DataTrigger>
                                                         </Style.Triggers>
                                                     </Style>
@@ -278,9 +278,9 @@
                                         <Button DockPanel.Dock="Right" Style="{StaticResource AccentButton}" Content="Got it" VerticalAlignment="Top"
                                                 Command="{Binding DismissWelcomeCommand}"/>
                                         <StackPanel Margin="0,0,20,0">
-                                            <TextBlock Text="Welcome to Earshot" FontFamily="{StaticResource Font.Display}" FontWeight="SemiBold" FontSize="18"/>
+                                            <TextBlock Text="Welcome to Ebb" FontFamily="{StaticResource Font.Display}" FontWeight="SemiBold" FontSize="18"/>
                                             <TextBlock Style="{StaticResource Secondary}" Margin="0,4,0,0"
-                                                       Text="There's nothing to set up. Earshot notices what needs your ears, the app in front, a call or your game, and gently lowers only your music."/>
+                                                       Text="There's nothing to set up. Ebb notices what needs your ears, the app in front, a call or your game, and gently lowers only your music."/>
                                         </StackPanel>
                                     </DockPanel>
                                     <UniformGrid Columns="3" Margin="0,16,0,0">
@@ -311,12 +311,12 @@
                                                 VerticalAlignment="Center" Margin="0,0,14,0"/>
                                     <StackPanel VerticalAlignment="Center">
                                         <TextBlock Style="{StaticResource RowTitle}"><Run Text="Playing "/><Run Text="{Binding Suggestion.DisplayName, Mode=OneWay}"/><Run Text="?"/></TextBlock>
-                                        <TextBlock Text="It isn't in your library yet. Earshot can listen to it with your default preset." Style="{StaticResource RowText}"/>
+                                        <TextBlock Text="It isn't in your library yet. Ebb can listen to it with your default preset." Style="{StaticResource RowText}"/>
                                     </StackPanel>
                                 </DockPanel>
                             </Border>
 
-                            <!-- Windows' own ducking fights Earshot -->
+                            <!-- Windows' own ducking fights Ebb -->
                             <Border Style="{StaticResource Banner}" Margin="0,0,0,16" Background="{DynamicResource WarningSoft}" BorderBrush="{DynamicResource WarningSoft}"
                                     Visibility="{Binding IsWindowsDuckingOn, Converter={StaticResource BoolToVisibility}}">
                                 <DockPanel>
@@ -338,7 +338,7 @@
                                     <ColumnDefinition Width="*"/>
                                 </Grid.ColumnDefinitions>
 
-                                <!-- Listening: every app Earshot hears, what part it plays and how loud it is -->
+                                <!-- Listening: every app Ebb hears, what part it plays and how loud it is -->
                                 <Border Style="{StaticResource Card}" Padding="20,18,20,8">
                                     <StackPanel>
                                         <DockPanel>
@@ -517,7 +517,7 @@
                                     <ColumnDefinition Width="*"/>
                                 </Grid.ColumnDefinitions>
 
-                                <!-- Moments: what Earshot heard and what it did -->
+                                <!-- Moments: what Ebb heard and what it did -->
                                 <Border Style="{StaticResource Card}" Padding="20,18,20,16">
                                     <StackPanel>
                                         <DockPanel>
@@ -536,7 +536,7 @@
                                             </ItemsControl>
                                             <StackPanel>
                                                 <TextBlock Text="Moments" Style="{StaticResource SectionTitle}"/>
-                                                <TextBlock Text="What Earshot heard and what it did" Style="{StaticResource Tertiary}" Margin="0,3,0,2"/>
+                                                <TextBlock Text="What Ebb heard and what it did" Style="{StaticResource Tertiary}" Margin="0,3,0,2"/>
                                             </StackPanel>
                                         </DockPanel>
                                         <ItemsControl ItemsSource="{Binding RecentCues}">
@@ -560,7 +560,7 @@
                                                 </DataTemplate>
                                             </ItemsControl.ItemTemplate>
                                         </ItemsControl>
-                                        <TextBlock Text="Nothing yet. Each time Earshot steps in, you'll see what it heard and how far it lowered your music."
+                                        <TextBlock Text="Nothing yet. Each time Ebb steps in, you'll see what it heard and how far it lowered your music."
                                                    Style="{StaticResource Secondary}" Margin="0,12,0,2"
                                                    Visibility="{Binding HasRecentCues, Converter={StaticResource InverseBoolToVisibility}}"/>
                                     </StackPanel>
@@ -599,7 +599,7 @@
                         </StackPanel>
                     </Border>
                     <TextBlock Text="Games" Style="{StaticResource PageTitle}"/>
-                    <TextBlock Text="Earshot recognises these games and picks a preset for each. It starts listening the moment one launches."
+                    <TextBlock Text="Ebb recognises these games and picks a preset for each. It starts listening the moment one launches."
                                Style="{StaticResource PageSubtitle}"/>
 
                     <Border Style="{StaticResource Card}" Margin="0,24,0,0" Padding="20,6">
@@ -695,7 +695,7 @@
                         </ItemsControl>
                     </Border>
                     <TextBlock Style="{StaticResource Tertiary}" Margin="2,12,0,0" TextWrapping="Wrap"
-                               Text="Don't see your game? Start it, then use Add game. Earshot only ever listens to the game itself, never your microphone or other apps."/>
+                               Text="Don't see your game? Start it, then use Add game. Ebb only ever listens to the game itself, never your microphone or other apps."/>
                 </StackPanel>
             </ScrollViewer>
 
@@ -813,7 +813,7 @@
                         </Button>
                         <StackPanel>
                             <TextBlock Text="Music apps" Style="{StaticResource PageTitle}"/>
-                            <TextBlock Text="Earshot lowers only these apps. Your game and voice chat always stay exactly as loud as you set them."
+                            <TextBlock Text="Ebb lowers only these apps. Your game and voice chat always stay exactly as loud as you set them."
                                        Style="{StaticResource PageSubtitle}" Margin="0,4,24,0"/>
                         </StackPanel>
                     </DockPanel>
@@ -883,7 +883,7 @@
                           Visibility="{Binding Page, Converter={StaticResource EqualsToVisibility}, ConverterParameter=Settings}">
                 <StackPanel Style="{StaticResource PageBody}">
                     <TextBlock Text="Settings" Style="{StaticResource PageTitle}"/>
-                    <TextBlock Text="Earshot works out of the box. These are here if you want them." Style="{StaticResource PageSubtitle}"/>
+                    <TextBlock Text="Ebb works out of the box. These are here if you want them." Style="{StaticResource PageSubtitle}"/>
 
                     <TextBlock Text="Appearance" Style="{StaticResource Overline}" Margin="2,26,0,8"/>
                     <Border Style="{StaticResource Card}" Padding="20,4">
@@ -971,21 +971,21 @@
                             <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding LaunchAtStartup}" Margin="0,12">
                                 <StackPanel>
                                     <TextBlock Text="Start with Windows" Style="{StaticResource RowTitle}"/>
-                                    <TextBlock Text="Earshot opens quietly in the tray when you sign in." Style="{StaticResource RowText}"/>
+                                    <TextBlock Text="Ebb opens quietly in the tray when you sign in." Style="{StaticResource RowText}"/>
                                 </StackPanel>
                             </CheckBox>
                             <Rectangle Style="{StaticResource Divider}"/>
                             <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding StartMinimized}" Margin="0,12">
                                 <StackPanel>
                                     <TextBlock Text="Open in the tray" Style="{StaticResource RowTitle}"/>
-                                    <TextBlock Text="Skip this window when Earshot starts." Style="{StaticResource RowText}"/>
+                                    <TextBlock Text="Skip this window when Ebb starts." Style="{StaticResource RowText}"/>
                                 </StackPanel>
                             </CheckBox>
                             <Rectangle Style="{StaticResource Divider}"/>
                             <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding MinimizeToTrayOnClose}" Margin="0,12">
                                 <StackPanel>
                                     <TextBlock Text="Keep running when closed" Style="{StaticResource RowTitle}"/>
-                                    <TextBlock Text="Closing the window leaves Earshot managing your music from the tray." Style="{StaticResource RowText}"/>
+                                    <TextBlock Text="Closing the window leaves Ebb managing your music from the tray." Style="{StaticResource RowText}"/>
                                 </StackPanel>
                             </CheckBox>
                             
@@ -1059,7 +1059,7 @@
                                 </Grid>
                                 <StackPanel Margin="0,0,20,0">
                                     <TextBlock Text="Windows call ducking" Style="{StaticResource RowTitle}"/>
-                                    <TextBlock Text="Windows can turn everything down, your game included, whenever a voice app opens. Earshot works best with it off." Style="{StaticResource RowText}"/>
+                                    <TextBlock Text="Windows can turn everything down, your game included, whenever a voice app opens. Ebb works best with it off." Style="{StaticResource RowText}"/>
                                 </StackPanel>
                             </DockPanel>
                             <Rectangle Style="{StaticResource Divider}"/>
@@ -1079,7 +1079,7 @@
                                 </Button>
                                 <StackPanel Margin="0,0,20,0">
                                     <TextBlock Text="Record game audio" Style="{StaticResource RowTitle}"/>
-                                    <TextBlock Text="Saves exactly what Earshot hears to a WAV file, handy for reporting a missed sound." Style="{StaticResource RowText}"/>
+                                    <TextBlock Text="Saves exactly what Ebb hears to a WAV file, handy for reporting a missed sound." Style="{StaticResource RowText}"/>
                                 </StackPanel>
                             </DockPanel>
                             <Rectangle Style="{StaticResource Divider}"/>
@@ -1087,14 +1087,14 @@
                                 <Button DockPanel.Dock="Right" Style="{StaticResource Button}" Content="Open folder" Command="{Binding OpenDataFolderCommand}"/>
                                 <StackPanel Margin="0,0,20,0">
                                     <TextBlock Text="Settings and recordings" Style="{StaticResource RowTitle}"/>
-                                    <TextBlock Text="Everything Earshot keeps stays on this PC." Style="{StaticResource RowText}"/>
+                                    <TextBlock Text="Everything Ebb keeps stays on this PC." Style="{StaticResource RowText}"/>
                                 </StackPanel>
                             </DockPanel>
                         </StackPanel>
                     </Border>
 
                     <TextBlock Style="{StaticResource Tertiary}" Margin="2,20,0,0">
-                        <Run Text="Earshot"/><Run Text=" "/><Run Text="{Binding Version, Mode=OneWay}"/><Run Text=" · Runs entirely on your PC"/>
+                        <Run Text="Ebb"/><Run Text=" "/><Run Text="{Binding Version, Mode=OneWay}"/><Run Text=" · Runs entirely on your PC"/>
                     </TextBlock>
                 </StackPanel>
             </ScrollViewer>

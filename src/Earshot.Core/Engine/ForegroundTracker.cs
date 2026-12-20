@@ -23,7 +23,7 @@ public sealed class ForegroundTracker : IDisposable
     {
         _callback = OnEvent;
         _processId = CurrentProcessId();
-        _thread = new Thread(Run) { IsBackground = true, Name = "Earshot foreground tracker" };
+        _thread = new Thread(Run) { IsBackground = true, Name = "Ebb foreground tracker" };
         _thread.Start();
     }
 

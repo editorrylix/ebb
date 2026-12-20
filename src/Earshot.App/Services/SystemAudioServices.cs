@@ -7,7 +7,7 @@ namespace Earshot.App.Services;
 /// <summary>
 /// Windows' own "communications" ducking turns everything (games included) down by 80% whenever a
 /// voice app opens a call stream. It's the most common complaint about game audio on Windows and
-/// it fights Earshot, so Earshot detects it and offers to switch it off.
+/// it fights Ebb, so Ebb detects it and offers to switch it off.
 /// </summary>
 public static class WindowsDucking
 {
@@ -66,7 +66,7 @@ public static class GameSuggester
 {
     private static readonly HashSet<string> NotGames = new(StringComparer.OrdinalIgnoreCase)
     {
-        "explorer", "Earshot", "chrome", "msedge", "firefox", "brave", "opera", "opera_gx", "vivaldi", "arc", "zen",
+        "explorer", "Earshot", "Ebb", "chrome", "msedge", "firefox", "brave", "opera", "opera_gx", "vivaldi", "arc", "zen",
         "vlc", "mpc-hc", "mpc-hc64", "mpv", "PotPlayerMini64", "wmplayer", "Microsoft.Media.Player", "Video.UI", "Netflix",
         "Spotify", "AppleMusic", "iTunes", "TIDAL", "Deezer", "Code", "devenv", "rider64", "idea64", "WindowsTerminal",
         "Teams", "ms-teams", "Discord", "Slack", "Zoom", "obs64", "POWERPNT", "WINWORD", "EXCEL", "Acrobat", "AcroRd32",

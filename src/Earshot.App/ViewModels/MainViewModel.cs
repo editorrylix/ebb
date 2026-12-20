@@ -197,7 +197,7 @@ public sealed partial class MainViewModel : ObservableObject
         UpdateSession();
     }
 
-    /// <summary>Marks the preset and game Earshot is using right now.</summary>
+    /// <summary>Marks the preset and game Ebb is using right now.</summary>
     private void RefreshActive()
     {
         var presetId = _engine.ActivePreset.Id;
@@ -312,7 +312,7 @@ public sealed partial class MainViewModel : ObservableObject
         MusicAppsDetail = names.Count switch
         {
             0 => "Open Spotify or another music app.",
-            1 => "Earshot manages its volume.",
+            1 => "Ebb manages its volume.",
             _ => string.Join(", ", names),
         };
         NowSlow();
@@ -387,7 +387,7 @@ public sealed partial class MainViewModel : ObservableObject
             else if (_suggestionCandidate == found.ProcessName)
             {
                 Suggestion = found;
-                Island.Announce($"Playing {found.DisplayName}?", "Open Earshot to listen to it too", Icons.Lucide.Gamepad2, IslandController.Blue, 3.2);
+                Island.Announce($"Playing {found.DisplayName}?", "Open Ebb to listen to it too", Icons.Lucide.Gamepad2, IslandController.Blue, 3.2);
             }
             else
             {
@@ -544,7 +544,7 @@ public sealed partial class MainViewModel : ObservableObject
     // ================================================================== Windows' own ducking
 
     [ObservableProperty] private bool _isWindowsDuckingOn;
-    public string WindowsDuckingText => $"During calls Windows {WindowsDucking.Describe()}, your game included. That fights Earshot.";
+    public string WindowsDuckingText => $"During calls Windows {WindowsDucking.Describe()}, your game included. That fights Ebb.";
 
     [RelayCommand]
     private void FixWindowsDucking()
@@ -862,7 +862,7 @@ public sealed partial class MainViewModel : ObservableObject
         {
             _settings.ToggleHotkey = HotkeyText;
             Island.Hotkey = HotkeyText;
-            HotkeyMessage = $"{HotkeyText} now pauses and resumes Earshot.";
+            HotkeyMessage = $"{HotkeyText} now pauses and resumes Ebb.";
             OnPropertyChanged(nameof(Hotkey));
             SettingsChanged();
         }

@@ -18,3 +18,11 @@ Brand glyphs and colours from Simple Icons (https://simpleicons.org), released u
 
 Copyright 2020 The Plus Jakarta Sans Project Authors (https://github.com/tokotype/PlusJakartaSans). Licensed under the SIL Open Font License 1.1; the full text ships in src/Earshot.App/Assets/Fonts/OFL.txt.
 
+
+## NAudio (NAudio.Wasapi 2.2.1)
+
+Copyright 2020 Mark Heath. Licensed under the MIT License (https://github.com/naudio/NAudio/blob/master/license.txt).
+
+## CommunityToolkit.Mvvm 8.3.2
+
+Copyright .NET Foundation and Contributors. Licensed under the MIT License (https://github.com/CommunityToolkit/dotnet/blob/main/License.md).

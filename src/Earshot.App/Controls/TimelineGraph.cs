@@ -8,7 +8,7 @@ namespace Earshot.App.Controls;
 
 /// <summary>
 /// The live picture of the last few seconds: game activity (soft grey bars), music volume
-/// (violet curve that dips when Earshot ducks) and the cues behind each dip (coloured pips).
+/// (violet curve that dips when Ebb ducks) and the cues behind each dip (coloured pips).
 /// </summary>
 public sealed class TimelineGraph : FrameworkElement, Motion.IFrameAnimated
 {

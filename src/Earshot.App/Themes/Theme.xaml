@@ -1,5 +1,5 @@
 <!--
-    Earshot theme: a crisp, neutral Windows utility. Cool grey window and sidebar, white cards with
+    Ebb theme: a crisp, neutral Windows utility. Cool grey window and sidebar, white cards with
     hairline borders and very soft shadows, Segoe UI Variable throughout (semibold Display for
     headings), one violet accent and distinct colours for the four cue types.
 -->
@@ -8,8 +8,8 @@
                     xmlns:c="clr-namespace:Earshot.App.Controls">
 
     <!-- ============================================================ Typography -->
-    <FontFamily x:Key="Font.Text">pack://application:,,,/Earshot;component/Assets/Fonts/#Plus Jakarta Sans, Segoe UI Variable Text, Segoe UI</FontFamily>
-    <FontFamily x:Key="Font.Display">pack://application:,,,/Earshot;component/Assets/Fonts/#Plus Jakarta Sans, Segoe UI Variable Display, Segoe UI</FontFamily>
+    <FontFamily x:Key="Font.Text">pack://application:,,,/Ebb;component/Assets/Fonts/#Plus Jakarta Sans, Segoe UI Variable Text, Segoe UI</FontFamily>
+    <FontFamily x:Key="Font.Display">pack://application:,,,/Ebb;component/Assets/Fonts/#Plus Jakarta Sans, Segoe UI Variable Display, Segoe UI</FontFamily>
     <FontFamily x:Key="Font.Icons">Segoe Fluent Icons, Segoe MDL2 Assets</FontFamily>
 
     <BooleanToVisibilityConverter x:Key="BoolToVisibility"/>

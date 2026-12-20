@@ -12,8 +12,8 @@ namespace Earshot.App.Services;
 /// </summary>
 public static class ThemeService
 {
-    private static readonly Uri LightUri = new("pack://application:,,,/Earshot;component/Themes/Light.xaml");
-    private static readonly Uri DarkUri = new("pack://application:,,,/Earshot;component/Themes/Dark.xaml");
+    private static readonly Uri LightUri = new("pack://application:,,,/Ebb;component/Themes/Light.xaml");
+    private static readonly Uri DarkUri = new("pack://application:,,,/Ebb;component/Themes/Dark.xaml");
     private static string _mode = "system";
     private static bool _initialized;
     private static readonly List<WeakReference<Window>> Windows = new();

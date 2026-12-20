@@ -18,7 +18,7 @@ public sealed class AppSettings
     /// <summary>Scales every preset's maximum duck depth (0.25..1.5).</summary>
     public double DuckStrength { get; set; } = 1.0;
 
-    /// <summary>Preset for games Earshot recognises that have no preset of their own.</summary>
+    /// <summary>Preset for games Ebb recognises that have no preset of their own.</summary>
     public string DefaultPresetId { get; set; } = BuiltInPresets.BalancedId;
 
     /// <summary>When set, this preset is used for every game.</summary>
@@ -55,7 +55,7 @@ public sealed class AppSettings
     public bool LaunchAtStartup { get; set; }
     public bool MinimizeToTrayOnClose { get; set; } = true;
 
-    /// <summary>Show the small floating pill while Earshot is listening.</summary>
+    /// <summary>Show the small floating pill while Ebb is listening.</summary>
     public bool ShowIndicator { get; set; } = true;
 
     public string ToggleHotkey { get; set; } = "Ctrl+Alt+M";
@@ -88,7 +88,7 @@ public sealed class AppSettings
     /// <summary>Show the small ducking pill over games (clutch and the game's hello always show).</summary>
     public bool IslandInGames { get; set; } = true;
 
-    /// <summary>Process names the user said are not games, so Earshot stops suggesting them.</summary>
+    /// <summary>Process names the user said are not games, so Ebb stops suggesting them.</summary>
     public List<string> IgnoredSuggestions { get; set; } = new();
 
     public bool HasSeenWelcome { get; set; }

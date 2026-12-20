@@ -54,7 +54,7 @@ public sealed partial class PresetViewModel : ObservableObject
     /// <summary>Number of library games set to this preset.</summary>
     [ObservableProperty] private int _usedBy;
 
-    /// <summary>The preset Earshot is using right now.</summary>
+    /// <summary>The preset Ebb is using right now.</summary>
     [ObservableProperty] private bool _isActive;
 
     public string UsedByText => UsedBy switch { 0 => "Not used by any game", 1 => "Used by 1 game", _ => $"Used by {UsedBy} games" };
@@ -169,7 +169,7 @@ public sealed partial class GameViewModel : ObservableObject
 
     [ObservableProperty] private bool _isRunning;
 
-    /// <summary>Earshot is listening to this game right now.</summary>
+    /// <summary>Ebb is listening to this game right now.</summary>
     [ObservableProperty] private bool _isActive;
 
     /// <summary>Set without reporting a change (used when a preset is deleted).</summary>
@@ -215,10 +215,10 @@ public sealed partial class MusicSourceViewModel : ObservableObject
         }
     }
 
-    /// <summary>The app has an audio session Earshot is managing.</summary>
+    /// <summary>The app has an audio session Ebb is managing.</summary>
     [ObservableProperty] private bool _isActive;
 
-    /// <summary>Volume the user chose (0..1) and what Earshot has it at now.</summary>
+    /// <summary>Volume the user chose (0..1) and what Ebb has it at now.</summary>
     [ObservableProperty] private double _baseline;
     [ObservableProperty] private double _current;
 

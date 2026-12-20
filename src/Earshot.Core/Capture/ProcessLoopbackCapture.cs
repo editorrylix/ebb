@@ -44,7 +44,7 @@ public sealed class ProcessLoopbackCapture : IDisposable
         _thread = new Thread(CaptureLoop)
         {
             IsBackground = true,
-            Name = $"Earshot capture (pid {processId})",
+            Name = $"Ebb capture (pid {processId})",
             Priority = ThreadPriority.AboveNormal,
         };
     }

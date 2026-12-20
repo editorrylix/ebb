@@ -31,7 +31,7 @@ public partial class App : Application
 
     protected override void OnStartup(StartupEventArgs e)
     {
-        // One Earshot at a time: a second launch just brings the first one forward. A run against
+        // One Ebb at a time: a second launch just brings the first one forward. A run against
         // a separate --data folder is its own instance, so demos and tests never disturb the real one.
         int snapshotIndex = Array.FindIndex(e.Args, a => a.Equals("--snapshot-island", StringComparison.OrdinalIgnoreCase));
         if (snapshotIndex >= 0 && snapshotIndex + 1 < e.Args.Length)
@@ -70,6 +70,7 @@ public partial class App : Application
         int dataArg = Array.FindIndex(e.Args, a => a.Equals("--data", StringComparison.OrdinalIgnoreCase));
         _store = dataArg >= 0 && dataArg + 1 < e.Args.Length ? new SettingsStore(e.Args[dataArg + 1]) : new SettingsStore();
         _settings = _store.Load();
+        if (dataArg < 0) StartupService.Sync(_settings.LaunchAtStartup); // test copies never touch the registry
 
         int themeArg = Array.FindIndex(e.Args, a => a.Equals("--theme", StringComparison.OrdinalIgnoreCase));
         ThemeService.Initialize(themeArg >= 0 && themeArg + 1 < e.Args.Length ? e.Args[themeArg + 1] : _settings.Theme);
@@ -121,7 +122,7 @@ public partial class App : Application
                 if (Volatile.Read(ref _shuttingDown) == 1) return;
                 Dispatcher.BeginInvoke(OpenFromHome);
             }
-        }) { IsBackground = true, Name = "Earshot single-instance listener" };
+        }) { IsBackground = true, Name = "Ebb single-instance listener" };
         listener.Start();
 
         int pageArg = Array.FindIndex(e.Args, a => a.Equals("--page", StringComparison.OrdinalIgnoreCase));
@@ -262,8 +263,14 @@ public partial class App : Application
             ThemeService.Initialize(theme);
             Controls.SkyBand.Synchronous = true;
             _viewModel = new MainViewModel(new AdaptiveAudioEngine(Path.Combine(folder, "engine")), _store, _settings, (_, _) => true);
+            bool demo = args.Contains("--demo-music", StringComparer.OrdinalIgnoreCase);
+            if (demo) _viewModel.NowPlaying.StartDemo();
             var window = new MainWindow(_viewModel);
             _viewModel.DashboardVisible = true;
+            if (demo) _viewModel.ShowDemoMoment();
+            // A throwaway frame first: the switches' animations only start once something renders.
+            Island.MorphWindow.Snapshot(window, new Size(1080, 720));
+            await Task.Delay(700);
             foreach (var page in new[] { "Home", "Games", "Presets", "Music", "Settings" })
             {
                 _viewModel.Page = page;
@@ -311,7 +318,7 @@ public partial class App : Application
             if (!_shownTrayHint)
             {
                 _shownTrayHint = true;
-                _tray?.ShowBalloon("Earshot is still listening", "It keeps managing your music from the tray. Right-click the icon to quit.");
+                _tray?.ShowBalloon("Ebb is still listening", "It keeps managing your music from the tray. Right-click the icon to quit.");
             }
         };
         _window.Closed += (_, _) =>

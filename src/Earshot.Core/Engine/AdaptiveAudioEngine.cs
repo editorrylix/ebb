@@ -45,7 +45,7 @@ public sealed record EngineStatus(
 /// <summary>One sample of the live timeline: game level, music level and duck depth.</summary>
 public readonly record struct TimelinePoint(double Time, float GameLevelDb, float MusicLevelDb, float DuckDb);
 
-/// <summary>What happened while Earshot listened to one game.</summary>
+/// <summary>What happened while Ebb listened to one game.</summary>
 public sealed record SessionStats(
     string GameName,
     string PresetName,
@@ -179,7 +179,7 @@ public sealed class AdaptiveAudioEngine : IDisposable
     /// <summary>Raised on a timer thread when the set of running library games changes.</summary>
     public event EventHandler? RunningGamesChanged;
 
-    /// <summary>The session in progress, if Earshot is listening to a game.</summary>
+    /// <summary>The session in progress, if Ebb is listening to a game.</summary>
     public SessionStats? CurrentSession
     {
         get { lock (_statsLock) return _session?.Snapshot(DateTime.Now); }
@@ -208,7 +208,7 @@ public sealed class AdaptiveAudioEngine : IDisposable
         if (!ProcessLoopbackCapture.IsSupported)
         {
             SetStatus(new EngineStatus(EngineState.Unsupported, _preset.Name,
-                Message: "Earshot needs Windows 11 (or Windows 10 build 20348+) to listen to a single game's audio."));
+                Message: "Ebb needs Windows 11 (or Windows 10 build 20348+) to listen to a single game's audio."));
         }
 
         _music.MusicStarted += (_, _) => _detectTimer.Change(TimeSpan.Zero, TimeSpan.FromSeconds(DetectIntervalSeconds));

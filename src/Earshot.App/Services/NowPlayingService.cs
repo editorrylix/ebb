@@ -9,7 +9,7 @@ namespace Earshot.App.Services;
 
 /// <summary>
 /// What's playing (title, artist, artwork, position, source app) from the Windows media controls
-/// that Spotify, browsers and most players publish. Earshot only ever sends play/pause/skip when
+/// that Spotify, browsers and most players publish. Ebb only ever sends play/pause/skip when
 /// the user presses those buttons on the island; it never touches playback on its own.
 /// </summary>
 public enum RepeatMode { Off, List, Track }
@@ -134,6 +134,7 @@ public sealed class NowPlayingService : IDisposable
     public void StartDemo()
     {
         _demo = true;
+        _refreshVersion++; // anything still loading from the real player is dropped
         var visual = new DrawingVisual();
         using (var dc = visual.RenderOpen())
         {
@@ -242,6 +243,7 @@ public sealed class NowPlayingService : IDisposable
     private async void Refresh()
     {
         int version = ++_refreshVersion;
+        if (_demo) return;
         var session = _session;
         if (session is null)
         {
@@ -265,7 +267,7 @@ public sealed class NowPlayingService : IDisposable
                 _ => RepeatMode.Off,
             };
             var props = await session.TryGetMediaPropertiesAsync();
-            if (version != _refreshVersion || _disposed) return;
+            if (version != _refreshVersion || _disposed || _demo) return;
 
             string? title = props?.Title;
             string? artist = string.IsNullOrWhiteSpace(props?.Artist) ? props?.AlbumArtist : props?.Artist;
@@ -273,7 +275,7 @@ public sealed class NowPlayingService : IDisposable
             if (title != Title || artist != Artist)
             {
                 art = await LoadArtworkAsync(props?.Thumbnail);
-                if (version != _refreshVersion || _disposed) return;
+                if (version != _refreshVersion || _disposed || _demo) return;
                 Tint = art is BitmapSource b ? Vivid(b) : DefaultTint;
             }
             Set(title, artist, art, playing);

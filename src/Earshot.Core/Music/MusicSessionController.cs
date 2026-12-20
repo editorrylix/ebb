@@ -52,11 +52,11 @@ public sealed class MusicSessionController : IDisposable
         _journal = journal;
         _gainProvider = gainProvider;
         _pendingRestore = journal.Read();
-        _thread = new Thread(Run) { IsBackground = true, Name = "Earshot music control" };
+        _thread = new Thread(Run) { IsBackground = true, Name = "Ebb music control" };
         _thread.SetApartmentState(ApartmentState.MTA);
     }
 
-    /// <summary>Loudness of the music as the user set it (ignoring Earshot's ducking), in dBFS.</summary>
+    /// <summary>Loudness of the music as the user set it (ignoring Ebb's ducking), in dBFS.</summary>
     public double MusicLevelDb => Volatile.Read(ref _musicLevelDb);
 
     /// <summary>The gain most recently applied to the music sessions.</summary>
@@ -196,7 +196,7 @@ public sealed class MusicSessionController : IDisposable
                     float volume = session.SimpleAudioVolume.Volume;
                     if (_pendingRestore.Remove(name, out float restore))
                     {
-                        // Earshot was closed mid-duck last time: put the user's volume back.
+                        // Ebb was closed mid-duck last time: put the user's volume back.
                         volume = Math.Clamp(restore, 0, 1);
                         session.SimpleAudioVolume.Volume = volume;
                         WriteJournal(includeSessions: _journalWritten);

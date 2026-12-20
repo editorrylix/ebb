@@ -61,7 +61,7 @@ public partial class MainWindow : Window
 
     /// <summary>
     /// The sidebar's live pulse. A running WPF animation keeps the whole render loop busy, so it
-    /// only exists while Earshot is listening and the window is on screen, and is capped at 24 fps.
+    /// only exists while Ebb is listening and the window is on screen, and is capped at 24 fps.
     /// </summary>
     private void UpdateHalo()
     {

@@ -7,7 +7,10 @@
     <NoWarn>$(NoWarn);WFAC010</NoWarn>
     <UseWindowsForms>true</UseWindowsForms>
     <RootNamespace>Earshot.App</RootNamespace>
-    <AssemblyName>Earshot</AssemblyName>
+    <AssemblyName>Ebb</AssemblyName>
+    <Product>Ebb</Product>
+    <AssemblyTitle>Ebb</AssemblyTitle>
+    <Description>Your music steps aside for what matters.</Description>
     <ApplicationIcon>Assets\earshot.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
   </PropertyGroup>

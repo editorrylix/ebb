@@ -15,7 +15,7 @@ public enum IslandDock { None, Top, Bottom, Left, Right }
 
 /// <summary>
 /// The floating island: a black pill at the top of the screen that behaves like a Dynamic Island.
-/// It shows music as a mini player (artwork, title, bars tinted from the cover), the game Earshot
+/// It shows music as a mini player (artwork, title, bars tinted from the cover), the game Ebb
 /// is listening to, and live ducking with the cue that caused it. Hovering opens it into a player
 /// with progress and controls; clicking it opens the dashboard, which morphs out of the pill.
 /// </summary>
@@ -323,7 +323,7 @@ public sealed class OverlayIsland : FrameworkElement, IFrameAnimated
         return c.NowPlaying.IsPlaying || c.Engine.MusicLevelDb > -60;
     }
 
-    /// <summary>0..1 loudness for the bars: the real music meter when Earshot has one, else a gentle stand-in.</summary>
+    /// <summary>0..1 loudness for the bars: the real music meter when Ebb has one, else a gentle stand-in.</summary>
     private double Level()
     {
         var c = _controller!;
@@ -829,7 +829,7 @@ public sealed class OverlayIsland : FrameworkElement, IFrameAnimated
         var icon = new Rect(L, T + 20, 42, 42);
         DrawImageTile(dc, listening ? GameIcon() ?? Logo : Logo, icon, 11);
 
-        string title = listening ? c.GameName : c.Clutch ? "Clutch mode" : c.Enabled ? "Earshot" : "Earshot is paused";
+        string title = listening ? c.GameName : c.Clutch ? "Clutch mode" : c.Enabled ? "Ebb" : "Ebb is paused";
         string sub = listening
             ? (c.InGame ? $"Game mode \u00B7 {c.PresetName}" : c.CallName is { } call ? $"In front \u00B7 {call} on call" : "In front \u00B7 has priority")
             : c.Enabled ? (c.CallName is { } onCall ? $"Listening to {onCall}" : "Waiting for something that matters")
@@ -841,7 +841,7 @@ public sealed class OverlayIsland : FrameworkElement, IFrameAnimated
         dc.DrawText(t1, new Point(tx, ty));
         dc.DrawText(t2, new Point(tx, ty + t1.Height + 2));
 
-        // Music level meter: how far Earshot has the music down right now.
+        // Music level meter: how far Ebb has the music down right now.
         double my = T + 92;
         double duck = c.DuckDb;
         IconGeometry.Draw(dc, duck >= 0.75 ? Lucide.Volume1 : Lucide.Volume2, new Point(L + 8, my), 15, B(Gray), 2);
@@ -920,7 +920,7 @@ public sealed class OverlayIsland : FrameworkElement, IFrameAnimated
 
     private static ImageSource LoadLogo()
     {
-        var image = new BitmapImage(new Uri("pack://application:,,,/Earshot;component/Assets/logo.png"));
+        var image = new BitmapImage(new Uri("pack://application:,,,/Ebb;component/Assets/logo.png"));
         image.Freeze();
         return image;
     }

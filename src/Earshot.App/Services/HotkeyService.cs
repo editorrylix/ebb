@@ -16,7 +16,7 @@ public sealed class HotkeyService : IDisposable
 
     public HotkeyService()
     {
-        _source = new HwndSource(new HwndSourceParameters("EarshotHotkey") { ParentWindow = new IntPtr(-3) }); // HWND_MESSAGE
+        _source = new HwndSource(new HwndSourceParameters("EbbHotkey") { ParentWindow = new IntPtr(-3) }); // HWND_MESSAGE
         _source.AddHook(WndProc);
     }
 

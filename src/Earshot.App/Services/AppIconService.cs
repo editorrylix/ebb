@@ -52,7 +52,7 @@ public static class AppIconService
         lock (Queue)
         {
             if (_worker is not null) return;
-            _worker = new Thread(Work) { IsBackground = true, Name = "Earshot icons", Priority = ThreadPriority.BelowNormal };
+            _worker = new Thread(Work) { IsBackground = true, Name = "Ebb icons", Priority = ThreadPriority.BelowNormal };
             _worker.SetApartmentState(ApartmentState.STA);
             _worker.Start();
         }

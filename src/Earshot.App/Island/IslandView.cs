@@ -425,7 +425,7 @@ public sealed class IslandView : FrameworkElement, IFrameAnimated
             double cy = s.Top + s.Height / 2;
             (Color dot, string title, string sub) = kind switch
             {
-                IslandKind.Paused => (IslandController.Amber, "Earshot is paused", "Your music plays untouched"),
+                IslandKind.Paused => (IslandController.Amber, "Ebb is paused", "Your music plays untouched"),
                 IslandKind.Clutch => (IslandController.Red, "Clutch mode", $"Music held down · {c.ClutchHotkey} to release"),
                 IslandKind.Listening or IslandKind.Ducking => (IslandController.Green, c.GameName, $"{c.PresetName} · music {VolumeText()} · click to expand"),
                 _ => (Color.FromRgb(0x8E, 0x8E, 0x93), "Waiting for a game", $"{c.GameCount} games ready \u00B7 starts listening on its own"),
@@ -689,7 +689,7 @@ public sealed class IslandView : FrameworkElement, IFrameAnimated
         Icons.IconGeometry.Draw(dc, Icons.Lucide.Music, new Point(rect.Left + rect.Width / 2, rect.Top + rect.Height / 2), rect.Width * 0.46, B(Gray));
     }
 
-    /// <summary>The Earshot mark: a dot and three arcs.</summary>
+    /// <summary>The Ebb mark: a dot and three arcs.</summary>
     private void DrawEar(DrawingContext dc, Point center)
     {
         var pen = new Pen(B(Color.FromArgb(0x70, 0xFF, 0xFF, 0xFF)), 1.6) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };
@@ -720,7 +720,7 @@ public sealed class IslandView : FrameworkElement, IFrameAnimated
             if (_logo is not null) return _logo;
             var image = new System.Windows.Media.Imaging.BitmapImage();
             image.BeginInit();
-            image.UriSource = new Uri("pack://application:,,,/Earshot;component/Assets/logo.png");
+            image.UriSource = new Uri("pack://application:,,,/Ebb;component/Assets/logo.png");
             image.CacheOption = System.Windows.Media.Imaging.BitmapCacheOption.OnLoad;
             image.EndInit();
             image.Freeze();

@@ -30,7 +30,7 @@ public sealed class TrayIcon : IDisposable
         _activeIcon = LoadIcon(grayscale: false);
         _pausedIcon = LoadIcon(grayscale: true);
 
-        _icon = new Forms.NotifyIcon { Icon = _activeIcon, Text = "Earshot", Visible = true };
+        _icon = new Forms.NotifyIcon { Icon = _activeIcon, Text = "Ebb", Visible = true };
         _icon.MouseUp += (_, e) =>
         {
             if (e.Button == Forms.MouseButtons.Left) OpenRequested?.Invoke(this, EventArgs.Empty);
@@ -46,7 +46,7 @@ public sealed class TrayIcon : IDisposable
         _menu.Items.Add(_header);
         _menu.Items.Add(new Separator { Style = separatorStyle });
 
-        var open = new MenuItem { Header = "Open Earshot", Style = itemStyle };
+        var open = new MenuItem { Header = "Open Ebb", Style = itemStyle };
         open.Click += (_, _) => OpenRequested?.Invoke(this, EventArgs.Empty);
         _toggleItem = new MenuItem { Header = "Pause ducking", InputGestureText = hotkey, Style = itemStyle };
         _toggleItem.Click += (_, _) => ToggleRequested?.Invoke(this, EventArgs.Empty);
@@ -96,7 +96,7 @@ public sealed class TrayIcon : IDisposable
         }
 
         _icon.Icon = enabled ? _activeIcon : _pausedIcon;
-        string text = $"Earshot · {status}";
+        string text = $"Ebb · {status}";
         _icon.Text = text.Length > 63 ? text[..63] : text;
         _toggleItem.Header = enabled ? "Pause ducking" : "Resume ducking";
         _toggleItem.InputGestureText = hotkey;
@@ -124,7 +124,7 @@ public sealed class TrayIcon : IDisposable
         const string xaml = """
             <ControlTemplate xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" TargetType="Separator">
                 <StackPanel Margin="16,6,16,4">
-                    <TextBlock Text="Earshot" FontFamily="Segoe UI Variable Display, Segoe UI" FontWeight="SemiBold" FontSize="16" Foreground="{DynamicResource Text}"/>
+                    <TextBlock Text="Ebb" FontFamily="Segoe UI Variable Display, Segoe UI" FontWeight="SemiBold" FontSize="16" Foreground="{DynamicResource Text}"/>
                     <TextBlock Text="{TemplateBinding Tag}" FontFamily="Segoe UI Variable Text, Segoe UI"
                                FontSize="12.5" Foreground="{DynamicResource Text2}" Margin="0,0,0,0"/>
                 </StackPanel>
@@ -145,7 +145,7 @@ public sealed class TrayIcon : IDisposable
 
     private static System.Drawing.Icon LoadIcon(bool grayscale)
     {
-        var uri = new Uri("pack://application:,,,/Earshot;component/Assets/earshot.ico");
+        var uri = new Uri("pack://application:,,,/Ebb;component/Assets/earshot.ico");
         using var stream = Application.GetResourceStream(uri)!.Stream;
         if (!grayscale)
             return new System.Drawing.Icon(stream, Forms.SystemInformation.SmallIconSize);

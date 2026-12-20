@@ -53,7 +53,7 @@ public sealed class DuckingSettings
 }
 
 /// <summary>
-/// A complete listening style: what matters and how the music moves. Earshot ships with presets
+/// A complete listening style: what matters and how the music moves. Ebb ships with presets
 /// for every kind of game; customising one is optional.
 /// </summary>
 public sealed class SoundPreset
@@ -85,7 +85,7 @@ public sealed class SoundPreset
         Weights.SameAs(other.Weights) && Ducking.SameAs(other.Ducking) && CueWeights.Near(SensitivityOffset, other.SensitivityOffset);
 }
 
-/// <summary>A game Earshot recognises by its process name, and the preset it uses.</summary>
+/// <summary>A game Ebb recognises by its process name, and the preset it uses.</summary>
 public sealed class GameEntry
 {
     public string Id { get; set; } = Guid.NewGuid().ToString("N");
@@ -112,7 +112,7 @@ public sealed class GameEntry
     };
 }
 
-/// <summary>An app whose volume Earshot manages.</summary>
+/// <summary>An app whose volume Ebb manages.</summary>
 public sealed class MusicSource
 {
     public string Name { get; set; } = "";

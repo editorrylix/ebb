@@ -1,3 +1,4 @@
+using Earshot.Core.Analysis;
 using System.Collections.ObjectModel;
 using System.Windows.Media;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -80,6 +81,7 @@ public sealed partial class MainViewModel
     /// <summary>20 times a second: meters and the music line.</summary>
     private void NowLive(double duckDb)
     {
+        if (_demoNow) return;
         double priority = Level(_engine.GameLevelDb), music = Level(_engine.MusicLevelDb);
         foreach (var row in AudioRows)
             row.Level = row.Kind switch
@@ -96,6 +98,7 @@ public sealed partial class MainViewModel
     /// <summary>Once a second: which apps are in the list, and the day's tally.</summary>
     private void NowSlow()
     {
+        if (_demoNow) return;
         TodayMoments = _moments.ToString("N0");
         var lowered = TimeSpan.FromSeconds(_loweredSeconds);
         TodayLowered = lowered.TotalHours >= 1 ? $"{(int)lowered.TotalHours} h {lowered.Minutes} m" : $"{(int)lowered.TotalMinutes} m";
@@ -149,6 +152,37 @@ public sealed partial class MainViewModel
     [ObservableProperty] private bool _hasAudioRows;
 
     private void CountMoment() => _moments++;
+
+    private bool _demoNow;
+
+    /// <summary>
+    /// Screenshot hook: a believable moment (a video in front, Spotify stepping aside) so README
+    /// shots show Ebb at work without anyone's real apps or music. Never used in normal runs.
+    /// </summary>
+    public void ShowDemoMoment()
+    {
+        _demoNow = true;
+        ApplyStatus(new EngineStatus(EngineState.Listening, CurrentPreset?.Name ?? "Balanced", "Google Chrome", "chrome", Mode: EngineMode.Focus));
+        AudioRows.Clear();
+        AudioRows.Add(new AudioRowViewModel("p:chrome", AudioRowKind.Priority, "Google Chrome", "chrome", "In front · has priority") { Level = 0.72 });
+        AudioRows.Add(new AudioRowViewModel("c:discord", AudioRowKind.Call, "Discord", "Discord", "Call · voices come first") { Level = 0.0 });
+        AudioRows.Add(new AudioRowViewModel("m:spotify", AudioRowKind.Music, "Spotify", "Spotify", "Music · steps aside") { Level = 0.46, VolumeText = "38%" });
+        HasAudioRows = true;
+        MusicLevelText = "Music at 38%";
+        WhyText = "Google Chrome has priority";
+        TodayMoments = "47";
+        TodayLowered = "1 h 12 m";
+        TodayApps = "6";
+        double now = _engine.Now;
+        RecentCues.Clear();
+        RecentCues.Add(new RecentCueViewModel(CueCategory.Voice, now - 4, 0.8, 8.4));
+        RecentCues.Add(new RecentCueViewModel(CueCategory.Voice, now - 48, 0.6, 6.3));
+        RecentCues.Add(new RecentCueViewModel(CueCategory.Footstep, now - 300, 0.7, 7.1));
+        RecentCues.Add(new RecentCueViewModel(CueCategory.Impact, now - 420, 0.5, 5.2));
+        foreach (var cue in RecentCues) cue.UpdateAgo(now);
+        HasRecentCues = true;
+        ShowWelcome = false;
+    }
 
     private static double Level(double db) => db <= -90 ? 0 : Math.Clamp((db + 56) / 46, 0, 1);
 }

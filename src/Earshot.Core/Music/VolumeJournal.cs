@@ -4,7 +4,7 @@ namespace Earshot.Core.Music;
 
 /// <summary>
 /// Records the volumes music apps should go back to while they are ducked. Windows remembers
-/// each app's mixer volume, so if Earshot were killed mid-duck, Spotify could stay quiet for
+/// each app's mixer volume, so if Ebb were killed mid-duck, Spotify could stay quiet for
 /// good. The journal lets the next launch put things right.
 /// </summary>
 public sealed class VolumeJournal
