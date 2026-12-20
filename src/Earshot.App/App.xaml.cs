@@ -104,12 +104,13 @@ public partial class App : Application
         UpdateTray();
 
         _island = new IslandWindow(_viewModel.Island);
-        _island.Configure(_settings.IslandMode, _settings.IslandPosition);
+        _island.Configure(_settings.IslandMode, _settings.IslandPosition, _viewModel.IslandAnchor);
         _island.OpenRequested += (_, rect) => OpenFromIsland(rect);
         // Test hooks: a fake track (nothing plays) and the island held open as if hovered.
         if (e.Args.Contains("--demo-music", StringComparer.OrdinalIgnoreCase)) _viewModel.NowPlaying.StartDemo();
         Island.OverlayIsland.ForceExpanded = e.Args.Contains("--demo-island-expanded", StringComparer.OrdinalIgnoreCase);
-        _viewModel.IslandSettingsChanged += (_, _) => _island.Configure(_settings.IslandMode, _settings.IslandPosition);
+        _viewModel.IslandSettingsChanged += (_, _) => _island.Configure(_settings.IslandMode, _settings.IslandPosition, _viewModel.IslandAnchor);
+        _island.PlacementChanged += (_, placed) => _viewModel.SetIslandPlacement(placed.Dock, placed.Anchor.X, placed.Anchor.Y);
 
         _showEvent = new EventWaitHandle(false, EventResetMode.AutoReset, _showEventName);
         var listener = new Thread(() =>

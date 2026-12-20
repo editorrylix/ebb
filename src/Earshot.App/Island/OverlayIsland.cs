@@ -75,7 +75,33 @@ public sealed class OverlayIsland : FrameworkElement, IFrameAnimated
     /// <summary>Test hook: keep the island open as if the pointer were resting on it.</summary>
     public static bool ForceExpanded { get; set; }
 
-    public bool AnchorBottom { get; set; }
+    /// <summary>Docked to the top edge: it hangs from the screen like a notch. Otherwise it floats as a capsule.</summary>
+    public bool Notch
+    {
+        get => _notchDock;
+        set { _notchDock = value; Wake(); }
+    }
+    private bool _notchDock = true;
+
+    /// <summary>Opens upward (docked at the bottom, or floating low on a screen) instead of downward.</summary>
+    public bool GrowUp
+    {
+        get => _growUp;
+        set { _growUp = value; InvalidateVisual(); }
+    }
+    private bool _growUp;
+
+    /// <summary>The pill is being dragged: carries the cursor in screen DIPs.</summary>
+    public event EventHandler<Point>? DragStarted;
+    public event EventHandler<Point>? DragMoved;
+    public event EventHandler<Point>? DragEnded;
+
+    public bool IsDragging => _dragging;
+
+    private const double DragThreshold = 5;
+    private readonly Spring _notch = new(0.3, 0.9, 1);
+    private bool _dragging;
+    private Point _downScreen;
     public string OverlayMode { get; set; } = "always";
 
     public IslandController? Controller
@@ -142,13 +168,21 @@ public sealed class OverlayIsland : FrameworkElement, IFrameAnimated
         // While the dashboard is in front the island *is* the dashboard: it steps away.
         if (c is null || now < _suppressUntil || OverlayMode == "off" || c.DashboardActive) return View.None;
 
-        if (ForceExpanded || IsMouseOver && now - _hoverSince >= 0.14) _expanded = true;
+        // Being carried: stay compact, and never vanish out from under the pointer.
+        if (_dragging)
+        {
+            _expanded = false;
+            if (!c.WantsOverlay(OverlayMode) || _view is View.Player or View.Status)
+                return c.MusicActive ? View.Music : _view is View.None or View.Player or View.Status ? View.Music : _view;
+        }
+
+        if (ForceExpanded || !_dragging && IsMouseOver && now - _hoverSince >= 0.14) _expanded = true;
         else if (!IsMouseOver && _expanded && now - _leftAt >= 0.3) _expanded = false;
 
         var kind = c.Kind(hosted: false);
         if (_expanded && _view != View.None)
             return c.NowPlaying.HasTrack && c.ShowNowPlaying ? View.Player : View.Status;
-        if (!c.WantsOverlay(OverlayMode)) return View.None;
+        if (!c.WantsOverlay(OverlayMode)) return _dragging ? _view : View.None;
         return kind switch
         {
             IslandKind.Announce => View.Announce,
@@ -228,6 +262,8 @@ public sealed class OverlayIsland : FrameworkElement, IFrameAnimated
         moving |= _fade.Step(dt);
         moving |= _press.Step(dt);
         moving |= _pulse.Step(dt);
+        _notch.Target = _notchDock && !_dragging && !_growUp ? 1 : 0;
+        moving |= _notch.Step(dt);
 
         if (_presence.Value <= 0.001 && _presence.Target == 0) _view = _previous = View.None;
 
@@ -310,17 +346,22 @@ public sealed class OverlayIsland : FrameworkElement, IFrameAnimated
 
         double w = _w.Value, h = _h.Value, r = Math.Min(_r.Value, h / 2);
         double cx = ActualWidth / 2;
-        // At the top the island hangs from the screen edge like a notch; at the bottom it floats above the taskbar.
-        bool notch = !AnchorBottom;
-        double top = notch ? 0 : ActualHeight - Edge - h;
+        // Docked at the top it hangs from the screen edge like a notch; elsewhere it floats as a capsule,
+        // opening downward, or upward when it sits low on a screen. The notch blends in and out as it is
+        // picked up and set down, so the shape never jumps.
+        double n = Math.Clamp(_notch.Value, 0, 1);
+        // The pill's top never moves within the window as the notch blends, so picking it up never hops.
+        double top = _growUp ? ActualHeight - Edge - h : 0;
         _pill = new Rect(cx - w / 2, top, w, h);
 
         double bump = _pulse.Value * 0.006;
-        double scale = (0.6 + 0.4 * Math.Min(1, p)) * (1 - 0.03 * _press.Value) * (1 + bump);
-        dc.PushTransform(new ScaleTransform(scale, scale, cx, notch ? 0 : top + h));
+        double lift = _dragging ? 1.04 : 1;
+        double scale = (0.6 + 0.4 * Math.Min(1, p)) * (1 - 0.03 * _press.Value) * (1 + bump) * lift;
+        dc.PushTransform(new ScaleTransform(scale, scale, cx, _growUp ? top + h : top));
         dc.PushOpacity(Math.Clamp(p * 1.5, 0, 1));
 
-        var shape = Shape(_pill, r, notch, Ripple(), FrameTicker.Now * 3.2);
+        bool notch = n > 0.5;
+        var shape = Shape(_pill, r, n, Ripple(), FrameTicker.Now * 3.2);
         // Soft contact shadow so the island separates from light windows; cheap stacked fills, no effect.
         for (int i = 3; i >= 1; i--)
         {
@@ -328,6 +369,7 @@ public sealed class OverlayIsland : FrameworkElement, IFrameAnimated
             sh.Inflate(i * 2.2, i * 2.2);
             sh.Offset(0, 2 + i * 1.6);
             if (notch) sh = new Rect(sh.Left, 0, sh.Width, sh.Bottom);
+            if (_dragging) sh.Offset(0, 3); // carried: the shadow falls a little further
             dc.DrawRoundedRectangle(B(Color.FromArgb((byte)(18 / i), 0, 0, 0)), null, sh, r + i * 2.2, r + i * 2.2);
         }
         dc.DrawGeometry(B(Ink), null, shape);
@@ -347,9 +389,13 @@ public sealed class OverlayIsland : FrameworkElement, IFrameAnimated
     /// the screen edge. Floating: a capsule. Either way the bottom edge is liquid: while sound plays
     /// it ripples and swells with the level, calm at the corners and liveliest in the middle.
     /// </summary>
-    private static Geometry Shape(Rect s, double r, bool notch, double amp, double phase)
+    private static Geometry Shape(Rect s, double r, double notchAmount, double amp, double phase)
     {
-        double f = notch ? Math.Min(10, s.Height / 3) : 0;
+        // notchAmount 1 = full notch shoulders, 0 = capsule. Through 0.5 both are square-cornered, so the
+        // blend is continuous: shoulders shrink to nothing, then the top corners round off.
+        bool notch = notchAmount >= 0.5;
+        double f = notch ? Math.Min(10, s.Height / 3) * (2 * notchAmount - 1) : 0;
+        double rt = notch ? 0 : r * (1 - 2 * notchAmount);
         var g = new StreamGeometry();
         using (var c = g.Open())
         {
@@ -362,8 +408,8 @@ public sealed class OverlayIsland : FrameworkElement, IFrameAnimated
             }
             else
             {
-                c.BeginFigure(new Point(x + r, top), true, true);
-                c.ArcTo(new Point(x, top + r), new Size(r, r), 0, false, SweepDirection.Counterclockwise, false, false);
+                c.BeginFigure(new Point(x + rt, top), true, true);
+                c.ArcTo(new Point(x, top + rt), new Size(rt, rt), 0, false, SweepDirection.Counterclockwise, false, false);
             }
             c.LineTo(new Point(x, b - r), false, false);
             c.ArcTo(new Point(x + r, b), new Size(r, r), 0, false, SweepDirection.Counterclockwise, false, false);
@@ -390,8 +436,8 @@ public sealed class OverlayIsland : FrameworkElement, IFrameAnimated
             }
             else
             {
-                c.LineTo(new Point(right, top + r), false, false);
-                c.ArcTo(new Point(right - r, top), new Size(r, r), 0, false, SweepDirection.Counterclockwise, false, false);
+                c.LineTo(new Point(right, top + rt), false, false);
+                c.ArcTo(new Point(right - rt, top), new Size(rt, rt), 0, false, SweepDirection.Counterclockwise, false, false);
             }
         }
         g.Freeze();
@@ -753,6 +799,7 @@ public sealed class OverlayIsland : FrameworkElement, IFrameAnimated
     {
         base.OnMouseLeave(e);
         _leftAt = FrameTicker.Now;
+        if (_dragging || IsMouseCaptured) return;
         _pressed = null;
         _press.Target = 0;
         Wake();
@@ -761,24 +808,66 @@ public sealed class OverlayIsland : FrameworkElement, IFrameAnimated
     protected override void OnMouseMove(MouseEventArgs e)
     {
         base.OnMouseMove(e);
+        if (_pressed == "pill" && e.LeftButton == MouseButtonState.Pressed)
+        {
+            var screen = ScreenPoint(e.GetPosition(this));
+            if (!_dragging && (screen - _downScreen).Length >= DragThreshold)
+            {
+                // Picked up: it lifts off its dock, shrinks to its compact pill and follows the pointer.
+                _dragging = true;
+                _press.Target = 0;
+                DragStarted?.Invoke(this, _downScreen);
+                Wake();
+            }
+            if (_dragging) DragMoved?.Invoke(this, screen);
+            return;
+        }
         if (_view == View.Player) InvalidateVisual(); // button hover rings
     }
 
     protected override void OnMouseLeftButtonDown(MouseButtonEventArgs e)
     {
         base.OnMouseLeftButtonDown(e);
-        _pressed = HitButton(e.GetPosition(this)) ?? "pill";
+        var pos = e.GetPosition(this);
+        // Buttons are only ever buttons; anywhere else on the island can be picked up (or clicked).
+        _pressed = HitButton(pos) ?? (_pill.Contains(pos) ? "pill" : null);
         if (_pressed == "pill") _press.Target = 1;
+        _downScreen = ScreenPoint(pos);
         CaptureMouse();
         e.Handled = true;
+        Wake();
+    }
+
+    protected override void OnLostMouseCapture(MouseEventArgs e)
+    {
+        base.OnLostMouseCapture(e);
+        if (_dragging) EndDrag(ScreenPoint(Mouse.GetPosition(this)));
+    }
+
+    private void EndDrag(Point screen)
+    {
+        _dragging = false;
+        _pressed = null;
+        _press.Target = 0;
+        _hoverSince = FrameTicker.Now + 0.6; // just set down: don't burst open under the pointer
+        DragEnded?.Invoke(this, screen);
         Wake();
     }
 
     protected override void OnMouseLeftButtonUp(MouseButtonEventArgs e)
     {
         base.OnMouseLeftButtonUp(e);
-        ReleaseMouseCapture();
         var pos = e.GetPosition(this);
+        if (_dragging)
+        {
+            var screen = ScreenPoint(pos);
+            _dragging = false; // so losing capture below doesn't end the drag a second time
+            ReleaseMouseCapture();
+            EndDrag(screen);
+            e.Handled = true;
+            return;
+        }
+        ReleaseMouseCapture();
         string? was = _pressed;
         _pressed = null;
         _press.Target = 0;
@@ -806,6 +895,14 @@ public sealed class OverlayIsland : FrameworkElement, IFrameAnimated
         if (_rNext.Contains(p)) return "next";
         if (_rLogo.Contains(p)) return "logo";
         return null;
+    }
+
+    /// <summary>A point in this control as screen DIPs (the units window Left/Top use).</summary>
+    private Point ScreenPoint(Point local)
+    {
+        var source = PresentationSource.FromVisual(this);
+        if (source?.CompositionTarget is null) return local;
+        return source.CompositionTarget.TransformFromDevice.Transform(PointToScreen(local));
     }
 
     private Rect ScreenRect(Rect local)

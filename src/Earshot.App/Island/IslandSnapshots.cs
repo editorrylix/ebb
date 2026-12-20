@@ -52,6 +52,11 @@ internal static class IslandSnapshots
             setup();
             tiles.Add((name, Draw(c, expanded, light: false), Draw(c, expanded, light: true)));
         }
+        // Dragged off the notch: a floating capsule, and docked above the taskbar opening upward.
+        withMusic.DuckOverride = null;
+        withMusic.Update(waiting, true, false);
+        tiles.Add(("Floating", Draw(withMusic, false, false, notch: false), Draw(withMusic, true, true, notch: false)));
+        tiles.Add(("Docked at the bottom", Draw(withMusic, false, false, notch: false, up: true), Draw(withMusic, true, true, notch: false, up: true)));
 
         // Contact sheet: dark desktop on the left, light window on the right, one row per state.
         const int label = 26;
@@ -117,10 +122,10 @@ internal static class IslandSnapshots
 
     private static void Quiet(IslandController c) => c.Announce("", "", "", Colors.White, -1);
 
-    private static BitmapSource Draw(IslandController c, bool expanded, bool light)
+    private static BitmapSource Draw(IslandController c, bool expanded, bool light, bool notch = true, bool up = false)
     {
         OverlayIsland.ForceExpanded = expanded;
-        var island = new OverlayIsland { Controller = c, OverlayMode = "always" };
+        var island = new OverlayIsland { Controller = c, OverlayMode = "always", Notch = notch, GrowUp = up };
         island.Measure(new Size(W, H));
         island.Arrange(new Rect(0, 0, W, H));
         if (c.DuckOverride is > 10 and < 12) c.PushCue(new CueEvent(0, CueCategory.Footstep, 0.9f, 0.8f)); // the ducking row shows its cue

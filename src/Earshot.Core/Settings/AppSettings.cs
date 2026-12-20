@@ -69,8 +69,15 @@ public sealed class AppSettings
     /// <summary>"system", "light" or "dark".</summary>
     public string Theme { get; set; } = "system";
 
-    /// <summary>Where the floating island sits: "top" or "bottom".</summary>
+    /// <summary>Where the floating island sits: docked "top" or "bottom", or "free" wherever it was dragged.</summary>
     public string IslandPosition { get; set; } = "top";
+
+    /// <summary>
+    /// Where the island was last put: the top-centre of its compact pill, in screen DIPs across the
+    /// whole desktop. Null means the centre of the primary screen. Restored onto the nearest screen.
+    /// </summary>
+    public double? IslandX { get; set; }
+    public double? IslandY { get; set; }
 
     /// <summary>"always" (while listening), "activity" (only when something happens) or "off".</summary>
     public string IslandMode { get; set; } = "always";
@@ -135,7 +142,9 @@ public sealed class AppSettings
         if (ForcePresetId is not null && Presets.All(p => p.Id != ForcePresetId)) ForcePresetId = null;
 
         if (Theme is not ("system" or "light" or "dark")) Theme = "system";
-        if (IslandPosition is not ("top" or "bottom")) IslandPosition = "top";
+        if (IslandPosition is not ("top" or "bottom" or "free")) IslandPosition = "top";
+        if (IslandX is { } ix && (double.IsNaN(ix) || double.IsInfinity(ix))) IslandX = null;
+        if (IslandY is { } iy && (double.IsNaN(iy) || double.IsInfinity(iy))) IslandY = null;
         if (IslandMode is not ("always" or "activity" or "off")) IslandMode = "always";
         if (!ShowIndicator && IslandMode == "always" && SchemaVersion < CurrentSchema) IslandMode = "off";
         IgnoredSuggestions ??= new();

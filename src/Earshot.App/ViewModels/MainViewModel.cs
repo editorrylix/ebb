@@ -433,9 +433,24 @@ public sealed partial class MainViewModel : ObservableObject
             OnPropertyChanged();
             SettingsChanged();
             IslandSettingsChanged?.Invoke(this, EventArgs.Empty);
-            Island.Announce("Island moved", value == "top" ? "It now sits at the top of your screen" : "It now sits above the taskbar", Icons.Lucide.Monitor, IslandController.White, 2);
+            Island.Announce("Island moved", value == "top" ? "It now sits at the top of your screen" : value == "bottom" ? "It now sits above the taskbar" : "It stays where you put it", Icons.Lucide.Monitor, IslandController.White, 2);
         }
     }
+
+    /// <summary>The user dragged the island somewhere: remember it (without re-placing it or announcing).</summary>
+    public void SetIslandPlacement(string dock, double x, double y)
+    {
+        _settings.IslandX = Math.Round(x, 1);
+        _settings.IslandY = Math.Round(y, 1);
+        if (_settings.IslandPosition != dock)
+        {
+            _settings.IslandPosition = dock;
+            OnPropertyChanged(nameof(IslandPosition));
+        }
+        SettingsChanged();
+    }
+
+    public Point? IslandAnchor => _settings.IslandX is { } x && _settings.IslandY is { } y ? new Point(x, y) : null;
 
     public bool IslandNowPlaying
     {
