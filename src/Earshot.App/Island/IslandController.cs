@@ -15,10 +15,12 @@ public enum IslandKind
     Clutch,
     Paused,
     Announce,
+    /// <summary>No game, but music is playing: the floating island becomes a mini player.</summary>
+    Music,
 }
 
-/// <summary>A short message the island expands to show, e.g. "Listening to VALORANT".</summary>
-public sealed record IslandAnnouncement(string Title, string Subtitle, string Glyph, Color Tint, double Until);
+/// <summary>A short message the island expands to show, e.g. "Listening to VALORANT". <c>Icon</c> is Lucide path data.</summary>
+public sealed record IslandAnnouncement(string Title, string Subtitle, string Icon, Color Tint, double Until);
 
 /// <summary>
 /// Everything both islands (the floating one and the one on the dashboard) need to know. Views
@@ -26,16 +28,22 @@ public sealed record IslandAnnouncement(string Title, string Subtitle, string Gl
 /// </summary>
 public sealed class IslandController
 {
-    public static readonly Color Violet = Color.FromRgb(0x9B, 0x87, 0xF5);
-    public static readonly Color Green = Color.FromRgb(0x4C, 0xD9, 0x8F);
-    public static readonly Color Amber = Color.FromRgb(0xF2, 0xB2, 0x4C);
-    public static readonly Color Red = Color.FromRgb(0xF2, 0x6B, 0x6E);
+    // System colours tuned for a black island.
+    public static readonly Color Blue = Color.FromRgb(0x0A, 0x84, 0xFF);
+    public static readonly Color Green = Color.FromRgb(0x30, 0xD1, 0x58);
+    public static readonly Color Amber = Color.FromRgb(0xFF, 0x9F, 0x0A);
+    public static readonly Color Red = Color.FromRgb(0xFF, 0x45, 0x3A);
+    public static readonly Color White = Color.FromRgb(0xF4, 0xF4, 0xF5);
 
     public IslandController(AdaptiveAudioEngine engine, NowPlayingService nowPlaying)
     {
         Engine = engine;
         NowPlaying = nowPlaying;
-        nowPlaying.Changed += (_, _) => Changed?.Invoke(this, EventArgs.Empty);
+        nowPlaying.Changed += (_, _) =>
+        {
+            if (nowPlaying.IsPlaying) _lastPlayingAt = FrameTicker.Now;
+            Changed?.Invoke(this, EventArgs.Empty);
+        };
     }
 
     public AdaptiveAudioEngine Engine { get; }
@@ -51,6 +59,10 @@ public sealed class IslandController
     public bool ShowNowPlaying { get; set; } = true;
     public int GameCount { get; set; }
     public IslandAnnouncement? Announcement { get; private set; }
+
+    /// <summary>How far the music is down right now (dB). Snapshot tests can pin it.</summary>
+    public double DuckDb => DuckOverride ?? Engine.CurrentDuckDb;
+    internal double? DuckOverride { get; set; }
 
     /// <summary>Structural change (state, names, track); views re-layout.</summary>
     public event EventHandler? Changed;
@@ -72,15 +84,15 @@ public sealed class IslandController
         Clutch = clutch;
 
         if (status.State == EngineState.Listening && (previousState != EngineState.Listening || previousGame != GameName))
-            Announce($"Listening to {GameName}", $"{PresetName} preset", "\uE7FC", Green);
+            Announce($"Listening to {GameName}", $"{PresetName} preset", Icons.Lucide.Gamepad2, Green);
         else if (clutch && !previousClutch)
-            Announce("Clutch mode", $"Music held right down · {ClutchHotkey} to release", "\uE72E", Red, 2.4);
+            Announce("Clutch mode", $"Music held right down · {ClutchHotkey} to release", Icons.Lucide.Lock, Red, 2.4);
         else if (!clutch && previousClutch)
-            Announce("Clutch off", "Your music is coming back", "\uE72E", Violet, 1.6);
+            Announce("Clutch off", "Your music is coming back", Icons.Lucide.LockOpen, White, 1.6);
         else if (!enabled && previousEnabled)
-            Announce("Earshot paused", $"Music stays at your volume · {Hotkey} to resume", "\uE769", Amber);
+            Announce("Earshot paused", $"Music stays at your volume · {Hotkey} to resume", Icons.Lucide.Pause, Amber);
         else if (enabled && !previousEnabled)
-            Announce("Earshot is back on", status.State == EngineState.Listening ? $"Listening to {GameName}" : "Waiting for a game", "\uE768", Green, 1.8);
+            Announce("Earshot is back on", status.State == EngineState.Listening ? $"Listening to {GameName}" : "Waiting for a game", Icons.Lucide.Play, Green, 1.8);
 
         Changed?.Invoke(this, EventArgs.Empty);
     }
@@ -89,13 +101,13 @@ public sealed class IslandController
     {
         if (presetName == PresetName) return;
         PresetName = presetName;
-        if (State == EngineState.Listening) Announce(presetName, $"Preset for {GameName}", "\uE9E9", Violet, 1.8);
+        if (State == EngineState.Listening) Announce(presetName, $"Preset for {GameName}", Icons.Lucide.SlidersHorizontal, White, 1.8);
         Changed?.Invoke(this, EventArgs.Empty);
     }
 
-    public void Announce(string title, string subtitle, string glyph, Color tint, double seconds = 2.6)
+    public void Announce(string title, string subtitle, string icon, Color tint, double seconds = 2.6)
     {
-        Announcement = new IslandAnnouncement(title, subtitle, glyph, tint, FrameTicker.Now + seconds);
+        Announcement = new IslandAnnouncement(title, subtitle, icon, tint, FrameTicker.Now + seconds);
         Changed?.Invoke(this, EventArgs.Empty);
     }
 
@@ -105,6 +117,11 @@ public sealed class IslandController
     public event EventHandler? KindMayHaveChanged;
 
     private IslandKind _lastOverlayKind, _lastHostedKind;
+    private double _lastPlayingAt = double.NegativeInfinity;
+
+    /// <summary>Music is playing, or was paused only moments ago (the mini player lingers like the real one).</summary>
+    public bool MusicActive => ShowNowPlaying && NowPlaying.HasTrack
+                               && (NowPlaying.IsPlaying || FrameTicker.Now - _lastPlayingAt < 8);
 
     /// <summary>Called a few times a second so sleeping islands notice level-driven changes.</summary>
     public void Poll()
@@ -122,9 +139,10 @@ public sealed class IslandController
     {
         if (!hosted && Announcement is { } a && a.Until > FrameTicker.Now) return IslandKind.Announce;
         if (Clutch) return IslandKind.Clutch;
-        if (!Enabled) return IslandKind.Paused;
-        if (State != EngineState.Listening) return IslandKind.Waiting;
-        return Engine.CurrentDuckDb >= 0.75 ? IslandKind.Ducking : IslandKind.Listening;
+        if (Enabled && State == EngineState.Listening)
+            return DuckDb >= 0.75 ? IslandKind.Ducking : IslandKind.Listening;
+        if (!hosted && MusicActive) return IslandKind.Music;
+        return Enabled ? IslandKind.Waiting : IslandKind.Paused;
     }
 
     /// <summary>Whether the floating island has anything to show in the given mode.</summary>
@@ -135,17 +153,25 @@ public sealed class IslandController
         return kind switch
         {
             IslandKind.Announce or IslandKind.Clutch or IslandKind.Ducking => true,
-            IslandKind.Listening => mode == "always",
+            IslandKind.Listening or IslandKind.Music => mode == "always",
             _ => false,
         };
     }
 
     public static Color CueColor(CueCategory category) => category switch
     {
-        CueCategory.Footstep => Color.FromRgb(0xF2, 0xB2, 0x4C),
-        CueCategory.Voice => Color.FromRgb(0x2D, 0xD4, 0xCF),
-        CueCategory.Utility => Color.FromRgb(0x6E, 0x9B, 0xF5),
-        _ => Color.FromRgb(0xF2, 0x6B, 0x8E),
+        CueCategory.Footstep => Color.FromRgb(0xFF, 0x9F, 0x0A),
+        CueCategory.Voice => Color.FromRgb(0x64, 0xD2, 0xFF),
+        CueCategory.Utility => Color.FromRgb(0x30, 0xD1, 0x58),
+        _ => Color.FromRgb(0xFF, 0x45, 0x3A),
+    };
+
+    public static string CueIcon(CueCategory category) => category switch
+    {
+        CueCategory.Footstep => Icons.Lucide.Footprints,
+        CueCategory.Voice => Icons.Lucide.Mic,
+        CueCategory.Utility => Icons.Lucide.Zap,
+        _ => Icons.Lucide.Flame,
     };
 
     public static string CueLabel(CueCategory category) => category switch

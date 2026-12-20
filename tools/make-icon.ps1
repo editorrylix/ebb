@@ -1,4 +1,4 @@
-﻿# Renders the Earshot app icon (gradient tile + sound mark) at 16-256 px and packs Assets\earshot.ico.
+# Renders the Earshot app icon (graphite tile, white sound waves, one blue source dot) at 16-256 px and packs Assets\earshot.ico.
 # Usage: powershell -STA -File tools\make-icon.ps1 -OutIco src\Earshot.App\Assets\earshot.ico [-PreviewDir <folder>]
 param([string]$OutIco, [string]$PreviewDir)
 Add-Type -AssemblyName PresentationCore, PresentationFramework, WindowsBase
@@ -9,21 +9,17 @@ function Render-Icon([int]$s) {
     $r = [double]$s * 0.24
     $rect = New-Object System.Windows.Rect 0, 0, $s, $s
 
-    # Tile: violet -> magenta -> pink, diagonal.
-    $stops = New-Object System.Windows.Media.GradientStopCollection
-    $stops.Add((New-Object System.Windows.Media.GradientStop ([System.Windows.Media.Color]::FromRgb(0x5B, 0x3D, 0xFF)), 0))
-    $stops.Add((New-Object System.Windows.Media.GradientStop ([System.Windows.Media.Color]::FromRgb(0xA4, 0x45, 0xFF)), 0.55))
-    $stops.Add((New-Object System.Windows.Media.GradientStop ([System.Windows.Media.Color]::FromRgb(0xFF, 0x4F, 0xA3)), 1))
-    $bg = New-Object System.Windows.Media.LinearGradientBrush $stops, (New-Object System.Windows.Point 0, 0), (New-Object System.Windows.Point 1, 1)
+    # Tile: graphite, a touch lighter at the top like machined metal.
+    $bg = New-Object System.Windows.Media.LinearGradientBrush ([System.Windows.Media.Color]::FromRgb(0x2E, 0x2E, 0x33)), ([System.Windows.Media.Color]::FromRgb(0x0C, 0x0C, 0x0E)), 90
     $dc.DrawRoundedRectangle($bg, $null, $rect, $r, $r)
 
     # Glass: a soft highlight over the top half and a faint inner edge.
     if ($s -ge 32) {
-        $hl = New-Object System.Windows.Media.LinearGradientBrush ([System.Windows.Media.Color]::FromArgb(0x55, 255, 255, 255)), ([System.Windows.Media.Color]::FromArgb(0, 255, 255, 255)), 90
+        $hl = New-Object System.Windows.Media.LinearGradientBrush ([System.Windows.Media.Color]::FromArgb(0x22, 255, 255, 255)), ([System.Windows.Media.Color]::FromArgb(0, 255, 255, 255)), 90
         $dc.PushClip((New-Object System.Windows.Media.RectangleGeometry $rect, $r, $r))
         $dc.DrawEllipse($hl, $null, (New-Object System.Windows.Point ($s * 0.3), ($s * 0.05)), ($s * 0.9), ($s * 0.55))
         $dc.Pop()
-        $edge = New-Object System.Windows.Media.Pen (New-Object System.Windows.Media.SolidColorBrush ([System.Windows.Media.Color]::FromArgb(0x40, 255, 255, 255))), ([Math]::Max(1, $s / 64))
+        $edge = New-Object System.Windows.Media.Pen (New-Object System.Windows.Media.SolidColorBrush ([System.Windows.Media.Color]::FromArgb(0x2A, 255, 255, 255))), ([Math]::Max(1, $s / 64))
         $inset = $edge.Thickness / 2
         $dc.DrawRoundedRectangle($null, $edge, (New-Object System.Windows.Rect $inset, $inset, ($s - 2 * $inset), ($s - 2 * $inset)), $r, $r)
     }
@@ -32,7 +28,8 @@ function Render-Icon([int]$s) {
     $white = [System.Windows.Media.Brushes]::White
     $cx = $s * 0.285; $cy = $s * 0.5
     $dot = [Math]::Max(1.3, $s * 0.075)
-    $dc.DrawEllipse($white, $null, (New-Object System.Windows.Point $cx, $cy), $dot, $dot)
+    $blue = New-Object System.Windows.Media.SolidColorBrush ([System.Windows.Media.Color]::FromRgb(0x3B, 0x82, 0xF6))
+    $dc.DrawEllipse($blue, $null, (New-Object System.Windows.Point $cx, $cy), $dot, $dot)
     $waves = if ($s -le 20) { 2 } else { 3 }
     $thick = [Math]::Max(1.5, $s * 0.072)
     for ($i = 1; $i -le $waves; $i++) {

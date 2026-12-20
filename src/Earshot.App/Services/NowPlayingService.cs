@@ -8,8 +8,9 @@ using Windows.Storage.Streams;
 namespace Earshot.App.Services;
 
 /// <summary>
-/// Reads what's playing (title, artist, artwork) from the Windows media controls that Spotify and
-/// most players publish. Read-only: Earshot never starts, stops or skips anything.
+/// What's playing (title, artist, artwork, position, source app) from the Windows media controls
+/// that Spotify, browsers and most players publish. Earshot only ever sends play/pause/skip when
+/// the user presses those buttons on the island; it never touches playback on its own.
 /// </summary>
 public sealed class NowPlayingService : IDisposable
 {
@@ -19,13 +20,40 @@ public sealed class NowPlayingService : IDisposable
     private int _refreshVersion;
     private bool _disposed;
 
+    // Timeline as last reported, extrapolated while playing.
+    private TimeSpan _position, _duration;
+    private DateTime _positionAt;
+
     public string? Title { get; private set; }
     public string? Artist { get; private set; }
     public ImageSource? Artwork { get; private set; }
     public bool IsPlaying { get; private set; }
     public bool HasTrack => !string.IsNullOrWhiteSpace(Title);
 
-    /// <summary>Raised on the UI thread when the track or playback state changes.</summary>
+    /// <summary>A vivid colour taken from the artwork, for bars and glows. Neutral grey without art.</summary>
+    public Color Tint { get; private set; } = DefaultTint;
+    public static readonly Color DefaultTint = Color.FromRgb(0xE4, 0xE4, 0xE7);
+
+    /// <summary>The app the track plays in, e.g. "Spotify", and its icon once found.</summary>
+    public string SourceName { get; private set; } = "";
+    public ImageSource? SourceIcon { get; private set; }
+
+    public bool CanSkip { get; private set; }
+    public TimeSpan Duration => _duration;
+
+    /// <summary>Playback position now, moving on between the player's own updates.</summary>
+    public TimeSpan Position
+    {
+        get
+        {
+            var p = _position;
+            if (IsPlaying && _positionAt != default) p += DateTime.UtcNow - _positionAt;
+            if (_duration > TimeSpan.Zero && p > _duration) p = _duration;
+            return p < TimeSpan.Zero ? TimeSpan.Zero : p;
+        }
+    }
+
+    /// <summary>Raised on the UI thread when the track, playback state or source changes.</summary>
     public event EventHandler? Changed;
 
     /// <summary>Starts listening. <paramref name="preferredApps"/> returns the enabled music app names.</summary>
@@ -46,9 +74,65 @@ public sealed class NowPlayingService : IDisposable
         }
     }
 
+    public Task TogglePlayPauseAsync() => Send(s => s.TryTogglePlayPauseAsync().AsTask());
+    public Task NextAsync() => Send(s => s.TrySkipNextAsync().AsTask());
+    public Task PreviousAsync() => Send(s => s.TrySkipPreviousAsync().AsTask());
+
+    private bool _demo;
+
+    /// <summary>
+    /// Test hook (--demo-music): shows a made-up track with generated artwork instead of the real
+    /// media sessions, so the island can be checked without playing anything. Controls do nothing.
+    /// </summary>
+    public void StartDemo()
+    {
+        _demo = true;
+        var visual = new DrawingVisual();
+        using (var dc = visual.RenderOpen())
+        {
+            dc.DrawRectangle(new LinearGradientBrush(Color.FromRgb(0xFF, 0x8A, 0x3D), Color.FromRgb(0xE2, 0x3B, 0x5C), 90), null, new Rect(0, 0, 160, 160));
+            dc.DrawEllipse(new SolidColorBrush(Color.FromRgb(0xFF, 0xD8, 0x8A)), null, new Point(80, 92), 38, 38);
+            var hills = new StreamGeometry();
+            using (var g = hills.Open())
+            {
+                g.BeginFigure(new Point(0, 160), true, true);
+                g.LineTo(new Point(0, 118), true, false);
+                g.LineTo(new Point(48, 96), true, false);
+                g.LineTo(new Point(92, 124), true, false);
+                g.LineTo(new Point(126, 102), true, false);
+                g.LineTo(new Point(160, 120), true, false);
+                g.LineTo(new Point(160, 160), true, false);
+            }
+            dc.DrawGeometry(new SolidColorBrush(Color.FromRgb(0x2A, 0x1B, 0x3D)), null, hills);
+        }
+        var art = new RenderTargetBitmap(160, 160, 96, 96, PixelFormats.Pbgra32);
+        art.Render(visual);
+        art.Freeze();
+        Title = "Midnight Drive";
+        Artist = "Neon Harbor";
+        Artwork = art;
+        Tint = Vivid(art);
+        IsPlaying = true;
+        CanSkip = true;
+        SourceName = "Spotify";
+        SourceIcon = Icons.BrandIcons.Tile(new[] { "spotify" });
+        _duration = TimeSpan.FromSeconds(215);
+        _position = TimeSpan.FromSeconds(85);
+        _positionAt = DateTime.UtcNow;
+        Changed?.Invoke(this, EventArgs.Empty);
+    }
+
+    private async Task Send(Func<GlobalSystemMediaTransportControlsSession, Task<bool>> action)
+    {
+        if (_demo) return;
+        if (_session is not { } s) return;
+        try { await action(s); }
+        catch (Exception) { }
+    }
+
     private void PickSession()
     {
-        if (_manager is null || _disposed) return;
+        if (_manager is null || _disposed || _demo) return;
         GlobalSystemMediaTransportControlsSession? best = null;
         try
         {
@@ -61,8 +145,8 @@ public sealed class NowPlayingService : IDisposable
                 s.GetPlaybackInfo()?.PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing;
 
             best = sessions.FirstOrDefault(s => Matches(s) && Playing(s))
-                   ?? sessions.FirstOrDefault(Matches)
                    ?? sessions.FirstOrDefault(Playing)
+                   ?? sessions.FirstOrDefault(Matches)
                    ?? _manager.GetCurrentSession();
         }
         catch (Exception) { }
@@ -73,19 +157,39 @@ public sealed class NowPlayingService : IDisposable
             {
                 _session.MediaPropertiesChanged -= OnMediaChanged;
                 _session.PlaybackInfoChanged -= OnPlaybackChanged;
+                _session.TimelinePropertiesChanged -= OnTimelineChanged;
             }
             _session = best;
             if (_session is not null)
             {
                 _session.MediaPropertiesChanged += OnMediaChanged;
                 _session.PlaybackInfoChanged += OnPlaybackChanged;
+                _session.TimelinePropertiesChanged += OnTimelineChanged;
+                ResolveSource(_session.SourceAppUserModelId);
             }
+            ReadTimeline();
         }
         Refresh();
     }
 
     private void OnMediaChanged(GlobalSystemMediaTransportControlsSession s, MediaPropertiesChangedEventArgs e) => OnUi(Refresh);
-    private void OnPlaybackChanged(GlobalSystemMediaTransportControlsSession s, PlaybackInfoChangedEventArgs e) => OnUi(Refresh);
+    private void OnPlaybackChanged(GlobalSystemMediaTransportControlsSession s, PlaybackInfoChangedEventArgs e) => OnUi(() => { ReadTimeline(); Refresh(); });
+    private void OnTimelineChanged(GlobalSystemMediaTransportControlsSession s, TimelinePropertiesChangedEventArgs e) => OnUi(ReadTimeline);
+
+    private void ReadTimeline()
+    {
+        try
+        {
+            var t = _session?.GetTimelineProperties();
+            if (t is null) { _position = _duration = TimeSpan.Zero; _positionAt = default; return; }
+            _duration = t.EndTime - t.StartTime;
+            _position = t.Position - t.StartTime;
+            // LastUpdatedTime says when Position was true; players that never set it report year 1.
+            var stamp = t.LastUpdatedTime.UtcDateTime;
+            _positionAt = stamp.Year > 2000 && stamp <= DateTime.UtcNow ? stamp : DateTime.UtcNow;
+        }
+        catch (Exception) { }
+    }
 
     private async void Refresh()
     {
@@ -101,14 +205,19 @@ public sealed class NowPlayingService : IDisposable
         {
             var info = session.GetPlaybackInfo();
             bool playing = info?.PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing;
+            CanSkip = info?.Controls?.IsNextEnabled ?? false;
             var props = await session.TryGetMediaPropertiesAsync();
             if (version != _refreshVersion || _disposed) return;
 
             string? title = props?.Title;
             string? artist = string.IsNullOrWhiteSpace(props?.Artist) ? props?.AlbumArtist : props?.Artist;
             ImageSource? art = Artwork;
-            if (title != Title || artist != Artist) art = await LoadArtworkAsync(props?.Thumbnail);
-            if (version != _refreshVersion || _disposed) return;
+            if (title != Title || artist != Artist)
+            {
+                art = await LoadArtworkAsync(props?.Thumbnail);
+                if (version != _refreshVersion || _disposed) return;
+                Tint = art is BitmapSource b ? Vivid(b) : DefaultTint;
+            }
             Set(title, artist, art, playing);
         }
         catch (Exception)
@@ -117,7 +226,73 @@ public sealed class NowPlayingService : IDisposable
         }
     }
 
-    private static async Task<ImageSource?> LoadArtworkAsync(IRandomAccessStreamReference? reference)
+    // ---------------------------------------------------------------- source app
+
+    private void ResolveSource(string aumid)
+    {
+        // "Spotify.exe", "chrome", "SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify", "Microsoft.ZuneMusic_8wekyb3d8bbwe!Microsoft.ZuneMusic"
+        string exe = aumid;
+        int bang = exe.LastIndexOf('!');
+        if (bang >= 0) exe = exe[(bang + 1)..];
+        exe = Path.GetFileNameWithoutExtension(exe.Split('\\').Last());
+        if (exe.Contains('.')) exe = exe.Split('.').Last();
+
+        SourceName = Friendly(aumid, exe);
+        SourceIcon = Icons.BrandIcons.Tile(BrandKeys(aumid, exe));
+        var real = AppIconService.Request(new[] { exe }, icon =>
+        {
+            SourceIcon = icon;
+            Changed?.Invoke(this, EventArgs.Empty);
+        });
+        if (real is not null) SourceIcon = real;
+        if (bang >= 0) _ = LoadPackageLogoAsync(aumid);
+    }
+
+    private async Task LoadPackageLogoAsync(string aumid)
+    {
+        try
+        {
+            var info = global::Windows.ApplicationModel.AppInfo.GetFromAppUserModelId(aumid);
+            if (info is null) return;
+            if (!string.IsNullOrWhiteSpace(info.DisplayInfo.DisplayName)) SourceName = info.DisplayInfo.DisplayName;
+            var logo = info.DisplayInfo.GetLogo(new global::Windows.Foundation.Size(64, 64));
+            var image = await LoadArtworkAsync(logo, 64);
+            if (image is null || _disposed) return;
+            SourceIcon = image;
+            OnUi(() => Changed?.Invoke(this, EventArgs.Empty));
+        }
+        catch (Exception) { }
+    }
+
+    private static string Friendly(string aumid, string exe)
+    {
+        string a = aumid.ToLowerInvariant();
+        if (a.Contains("spotify")) return "Spotify";
+        if (a.Contains("zunemusic")) return "Media Player";
+        if (a.Contains("applemusic") || a.Contains("itunes")) return "Apple Music";
+        if (a.Contains("chrome")) return "Chrome";
+        if (a.Contains("msedge")) return "Edge";
+        if (a.Contains("firefox")) return "Firefox";
+        if (a.Contains("brave")) return "Brave";
+        if (a.Contains("opera")) return "Opera";
+        if (a.Contains("tidal")) return "TIDAL";
+        if (a.Contains("deezer")) return "Deezer";
+        if (a.Contains("discord")) return "Discord";
+        if (a.Contains("vlc")) return "VLC";
+        return exe.Length > 0 ? char.ToUpperInvariant(exe[0]) + exe[1..] : "Media";
+    }
+
+    private static IEnumerable<string> BrandKeys(string aumid, string exe)
+    {
+        yield return exe;
+        string a = aumid.ToLowerInvariant();
+        foreach (var k in new[] { "spotify", "applemusic", "tidal", "deezer", "chrome", "msedge", "firefox", "brave", "opera", "discord", "vlc", "soundcloud" })
+            if (a.Contains(k)) yield return k;
+    }
+
+    // ---------------------------------------------------------------- artwork
+
+    private static async Task<ImageSource?> LoadArtworkAsync(IRandomAccessStreamReference? reference, int decode = 160)
     {
         if (reference is null) return null;
         try
@@ -130,7 +305,7 @@ public sealed class NowPlayingService : IDisposable
             var image = new BitmapImage();
             image.BeginInit();
             image.CacheOption = BitmapCacheOption.OnLoad;
-            image.DecodePixelWidth = 128; // small: it's shown at 40-56 px
+            image.DecodePixelWidth = decode; // shown at 24-64 px
             image.StreamSource = buffer;
             image.EndInit();
             image.Freeze();
@@ -139,6 +314,56 @@ public sealed class NowPlayingService : IDisposable
         catch (Exception)
         {
             return null;
+        }
+    }
+
+    /// <summary>The artwork's most characteristic vivid colour, brightened enough to read on black.</summary>
+    internal static Color Vivid(BitmapSource art)
+    {
+        try
+        {
+            var small = new FormatConvertedBitmap(new TransformedBitmap(art, new ScaleTransform(24.0 / art.PixelWidth, 24.0 / art.PixelHeight)), PixelFormats.Bgra32, null, 0);
+            int w = small.PixelWidth, h = small.PixelHeight;
+            var px = new byte[w * h * 4];
+            small.CopyPixels(px, w * 4, 0);
+
+            // Weight hue buckets by saturation x brightness so a small vivid area beats a large grey one.
+            var weight = new double[24];
+            var r = new double[24]; var g = new double[24]; var b = new double[24];
+            for (int i = 0; i < px.Length; i += 4)
+            {
+                double B = px[i] / 255.0, G = px[i + 1] / 255.0, R = px[i + 2] / 255.0;
+                double max = Math.Max(R, Math.Max(G, B)), min = Math.Min(R, Math.Min(G, B));
+                double sat = max <= 0 ? 0 : (max - min) / max;
+                if (max < 0.18 || sat < 0.22) continue;
+                double hue = Hue(R, G, B, max, min);
+                int bucket = (int)(hue / 15) % 24;
+                double wgt = sat * sat * max;
+                weight[bucket] += wgt; r[bucket] += R * wgt; g[bucket] += G * wgt; b[bucket] += B * wgt;
+            }
+            int best = 0;
+            for (int i = 1; i < 24; i++) if (weight[i] > weight[best]) best = i;
+            if (weight[best] < 0.6) return DefaultTint;
+
+            double rr = r[best] / weight[best], gg = g[best] / weight[best], bb = b[best] / weight[best];
+            // Lift to a readable brightness on black without washing it out.
+            double peak = Math.Max(rr, Math.Max(gg, bb));
+            double lift = peak < 0.85 ? 0.85 / peak : 1;
+            return Color.FromRgb(To(rr * lift), To(gg * lift), To(bb * lift));
+        }
+        catch (Exception)
+        {
+            return DefaultTint;
+        }
+
+        static byte To(double v) => (byte)Math.Clamp(Math.Round(v * 255), 0, 255);
+        static double Hue(double R, double G, double B, double max, double min)
+        {
+            double d = max - min;
+            if (d <= 0) return 0;
+            double h = max == R ? (G - B) / d % 6 : max == G ? (B - R) / d + 2 : (R - G) / d + 4;
+            h *= 60;
+            return h < 0 ? h + 360 : h;
         }
     }
 
@@ -161,6 +386,7 @@ public sealed class NowPlayingService : IDisposable
         {
             _session.MediaPropertiesChanged -= OnMediaChanged;
             _session.PlaybackInfoChanged -= OnPlaybackChanged;
+            _session.TimelinePropertiesChanged -= OnTimelineChanged;
         }
     }
 }

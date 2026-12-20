@@ -4,6 +4,6 @@
         xmlns:i="clr-namespace:Earshot.App.Island"
         Title="Earshot island" WindowStyle="None" AllowsTransparency="True" Background="Transparent"
         Topmost="True" ShowInTaskbar="False" ShowActivated="False" Focusable="False" ResizeMode="NoResize"
-        Width="520" Height="140" UseLayoutRounding="True">
-    <i:IslandView x:Name="Island"/>
+        Width="440" Height="290" UseLayoutRounding="True">
+    <i:OverlayIsland x:Name="Island"/>
 </Window>

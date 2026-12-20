@@ -129,7 +129,8 @@ public sealed partial class GameViewModel : ObservableObject
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(HasIcon))] private ImageSource? _icon;
     public bool HasIcon => Icon is not null;
 
-    private void LoadIcon() => Icon ??= Services.AppIconService.Request(Model.Executables, i => Icon = i);
+    private void LoadIcon() => Icon ??= Services.AppIconService.Request(Model.Executables, i => Icon = i)
+                                    ?? Icons.BrandIcons.Tile(Model.Executables.Prepend(Model.Id));
 
     // A game that wasn't installed in a findable place gets its icon the first time it runs.
     partial void OnIsRunningChanged(bool value) { if (value && Icon is null) LoadIcon(); }
@@ -188,7 +189,8 @@ public sealed partial class MusicSourceViewModel : ObservableObject
     {
         Model = model;
         _changed = changed;
-        Icon = Services.AppIconService.Request(new[] { model.ProcessName }, i => Icon = i);
+        Icon = Services.AppIconService.Request(new[] { model.ProcessName }, i => Icon = i)
+               ?? Icons.BrandIcons.Tile(new[] { model.ProcessName });
     }
 
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(HasIcon))] private ImageSource? _icon;
@@ -284,7 +286,8 @@ public sealed partial class PickerItem : ObservableObject
         ProcessName = processName;
         DisplayName = displayName;
         IsPlaying = isPlaying;
-        Icon = Services.AppIconService.Request(new[] { processName }, i => Icon = i);
+        Icon = Services.AppIconService.Request(new[] { processName }, i => Icon = i)
+               ?? Icons.BrandIcons.Tile(new[] { processName });
     }
 
     public string ProcessName { get; }

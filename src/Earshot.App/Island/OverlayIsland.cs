@@ -1,0 +1,803 @@
+using System.Windows;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using Earshot.App.Icons;
+using Earshot.App.Motion;
+using Earshot.App.Services;
+using Earshot.Core.Analysis;
+using Earshot.Core.Engine;
+
+namespace Earshot.App.Island;
+
+/// <summary>
+/// The floating island: a black pill at the top of the screen that behaves like a Dynamic Island.
+/// It shows music as a mini player (artwork, title, bars tinted from the cover), the game Earshot
+/// is listening to, and live ducking with the cue that caused it. Hovering opens it into a player
+/// with progress and controls; clicking it opens the dashboard, which morphs out of the pill.
+/// </summary>
+/// <remarks>
+/// Everything is one OnRender drawing. Width, height and corner radius run on independent springs
+/// so shape changes overshoot a little and settle, and content crossfades with a slight scale.
+/// The element sleeps between changes; only playing music keeps it ticking (24 fps, for the bars).
+/// </remarks>
+public sealed class OverlayIsland : FrameworkElement, IFrameAnimated
+{
+    private enum View { None, Music, Game, Ducking, Clutch, Announce, Player, Status }
+
+    private static readonly Color Ink = Color.FromRgb(0x00, 0x00, 0x00);
+    private static readonly Color Gray = Color.FromRgb(0x9A, 0x9A, 0xA1);
+    private static readonly Color Dim = Color.FromRgb(0x5E, 0x5E, 0x65);
+    private static readonly Color Raised = Color.FromRgb(0x1F, 0x1F, 0x22);
+    private const double CompactHeight = 38;
+    private const double Edge = 12;
+
+    private readonly Spring _w = new(0.44, 0.78, 140);
+    private readonly Spring _h = new(0.44, 0.84, CompactHeight);
+    private readonly Spring _r = new(0.40, 0.95, CompactHeight / 2);
+    private readonly Spring _presence = new(0.40, 0.82);
+    private readonly Spring _fade = new(0.30, 1.0, 1);
+    private readonly Spring _press = new(0.22, 0.75);
+    private readonly Spring _pulse = Springs.Bouncy();
+    private readonly TextCache _text = new();
+    private readonly Dictionary<uint, SolidColorBrush> _brushes = new();
+    private readonly double[] _bars = new double[5];
+
+    private IslandController? _controller;
+    private View _view = View.None, _previous = View.None;
+    private bool _expanded, _framesRequested;
+    private double _hoverSince, _leftAt = double.NegativeInfinity, _suppressUntil;
+    private CueEvent? _cue;
+    private double _cueAt = double.NegativeInfinity;
+    private Rect _pill;
+    private Rect _rPrev, _rPlay, _rNext, _rLogo;
+    private string? _pressed;
+    private string? _gameIconId;
+    private ImageSource? _gameIcon;
+    private ImageSource? _glowFor;
+    private Drawing? _glow;
+
+    private static ImageSource? _logo;
+
+    public OverlayIsland()
+    {
+        TextOptions.SetTextRenderingMode(this, TextRenderingMode.Grayscale);
+        TextOptions.SetTextHintingMode(this, TextHintingMode.Animated);
+        Cursor = Cursors.Hand;
+        Focusable = false;
+        Loaded += (_, _) =>
+        {
+            _text.PixelsPerDip = VisualTreeHelper.GetDpi(this).PixelsPerDip;
+            Wake();
+        };
+    }
+
+    /// <summary>Test hook: keep the island open as if the pointer were resting on it.</summary>
+    public static bool ForceExpanded { get; set; }
+
+    public bool AnchorBottom { get; set; }
+    public string OverlayMode { get; set; } = "always";
+
+    public IslandController? Controller
+    {
+        get => _controller;
+        set
+        {
+            if (_controller is not null)
+            {
+                _controller.Changed -= OnChanged;
+                _controller.KindMayHaveChanged -= OnChanged;
+                _controller.Cue -= OnCue;
+            }
+            _controller = value;
+            if (value is not null)
+            {
+                value.Changed += OnChanged;
+                value.KindMayHaveChanged += OnChanged;
+                value.Cue += OnCue;
+            }
+            Wake();
+        }
+    }
+
+    /// <summary>On screen, appearing, or under the pointer: the window must stay.</summary>
+    public bool IsShowing => _presence.Value > 0.01 || _presence.Target > 0 || IsMouseOver;
+
+    /// <summary>The pill was clicked. Carries its rectangle in screen DIPs, for the morph.</summary>
+    public event EventHandler<Rect>? OpenRequested;
+
+    /// <summary>Hides the island at once for a while (it has become the morphing window).</summary>
+    public void Suppress(double seconds)
+    {
+        _suppressUntil = FrameTicker.Now + seconds;
+        _presence.Snap(0);
+        _expanded = false;
+        Wake();
+    }
+
+    private void OnChanged(object? sender, EventArgs e) => Wake();
+
+    private void OnCue(object? sender, CueEvent cue)
+    {
+        if (cue.Importance < 0.02) return;
+        _cue = cue;
+        _cueAt = FrameTicker.Now;
+        _pulse.Kick(4 + 6 * cue.Importance);
+        Wake();
+    }
+
+    private void Wake()
+    {
+        if (_framesRequested) return;
+        _framesRequested = true;
+        FrameTicker.Request(this);
+    }
+
+    // ---------------------------------------------------------------- state
+
+    private View Decide()
+    {
+        var c = _controller;
+        double now = FrameTicker.Now;
+        if (c is null || now < _suppressUntil || OverlayMode == "off") return View.None;
+
+        if (ForceExpanded || IsMouseOver && now - _hoverSince >= 0.14) _expanded = true;
+        else if (!IsMouseOver && _expanded && now - _leftAt >= 0.3) _expanded = false;
+
+        var kind = c.Kind(hosted: false);
+        if (_expanded && _view != View.None)
+            return c.NowPlaying.HasTrack && c.ShowNowPlaying ? View.Player : View.Status;
+        if (!c.WantsOverlay(OverlayMode)) return View.None;
+        return kind switch
+        {
+            IslandKind.Announce => View.Announce,
+            IslandKind.Clutch => View.Clutch,
+            IslandKind.Ducking => View.Ducking,
+            IslandKind.Listening => View.Game,
+            IslandKind.Music => View.Music,
+            _ => View.None,
+        };
+    }
+
+    private (double W, double H, double R) Shape(View view)
+    {
+        switch (view)
+        {
+            case View.Music:
+            {
+                double title = TitleText(170).WidthIncludingTrailingWhitespace;
+                return (Math.Clamp(6 + 24 + 10 + title + 14 + 26 + 14, 190, 290), CompactHeight, CompactHeight / 2);
+            }
+            case View.Game:
+            {
+                double name = _text.Get(_controller?.GameName ?? "", 12.5, TextCache.TextSemi, Colors.White, 160).WidthIncludingTrailingWhitespace;
+                return (Math.Clamp(8 + 22 + 10 + name + 14 + 26 + 14, 180, 290), CompactHeight, CompactHeight / 2);
+            }
+            case View.Ducking: return (304, CompactHeight, CompactHeight / 2);
+            case View.Clutch: return (250, CompactHeight, CompactHeight / 2);
+            case View.Announce:
+            {
+                var a = _controller?.Announcement;
+                double tw = a is null ? 120 : Math.Max(
+                    _text.Get(a.Title, 14, TextCache.TextSemi, Colors.White, 300).WidthIncludingTrailingWhitespace,
+                    _text.Get(a.Subtitle, 12, TextCache.Text, Gray, 300).WidthIncludingTrailingWhitespace);
+                return (Math.Clamp(13 + 38 + 12 + tw + 22, 250, 400), 64, 26);
+            }
+            case View.Player: return (356, 246, 38);
+            case View.Status: return (348, 124, 32);
+            default: return (140, CompactHeight, CompactHeight / 2);
+        }
+    }
+
+    bool IFrameAnimated.OnFrame(double dt)
+    {
+        var target = Decide();
+        if (target == View.None)
+        {
+            _presence.Target = 0;
+        }
+        else
+        {
+            if (target != _view)
+            {
+                _previous = _presence.Value < 0.05 ? View.None : _view;
+                _view = target;
+                _fade.Snap(0);
+                _fade.Target = 1;
+            }
+            _presence.Target = 1;
+            var (w, h, r) = Shape(_view);
+            _w.Target = w;
+            _h.Target = h;
+            _r.Target = r;
+            if (_presence.Value < 0.02)
+            {
+                // Appearing: start as a small pill of the right proportions rather than morphing from the last shape.
+                _w.Snap(Math.Max(90, w * 0.6));
+                _h.Snap(CompactHeight);
+                _r.Snap(CompactHeight / 2);
+            }
+        }
+
+        bool moving = false;
+        moving |= _w.Step(dt);
+        moving |= _h.Step(dt);
+        moving |= _r.Step(dt);
+        moving |= _presence.Step(dt);
+        moving |= _fade.Step(dt);
+        moving |= _press.Step(dt);
+        moving |= _pulse.Step(dt);
+
+        if (_presence.Value <= 0.001 && _presence.Target == 0) _view = _previous = View.None;
+
+        bool bars = _view is View.Music or View.Game or View.Player;
+        if (bars) moving |= StepBars(dt);
+
+        InvalidateVisual();
+        if (moving) return true;
+
+        _framesRequested = false;
+        if (_view == View.None) return false;
+        double now = FrameTicker.Now;
+        double next = bars && AudioActive() ? 1.0 / 24
+            : _view is View.Player ? 0.5
+            : IsMouseOver || _expanded ? 0.1
+            : _view is View.Ducking or View.Clutch or View.Game ? 0.25
+            : 0.5;
+        if (IsMouseOver && !_expanded) next = Math.Min(next, Math.Max(0.02, 0.14 - (now - _hoverSince)));
+        FrameTicker.RequestAfter(this, next);
+        _framesRequested = true;
+        return false;
+    }
+
+    // ---------------------------------------------------------------- live bars
+
+    private bool AudioActive()
+    {
+        var c = _controller;
+        if (c is null) return false;
+        if (_view == View.Game) return c.Engine.GameLevelDb > -60 || c.NowPlaying.IsPlaying;
+        return c.NowPlaying.IsPlaying || c.Engine.MusicLevelDb > -60;
+    }
+
+    /// <summary>0..1 loudness for the bars: the real music meter when Earshot has one, else a gentle stand-in.</summary>
+    private double Level()
+    {
+        var c = _controller!;
+        if (_view == View.Game && !c.NowPlaying.IsPlaying)
+            return Math.Clamp((c.Engine.GameLevelDb + 50) / 42, 0, 1);
+        double db = c.Engine.MusicLevelDb;
+        if (db > -70) return Math.Clamp((db + 46) / 38, 0, 1);
+        return c.NowPlaying.IsPlaying ? 0.72 : 0;
+    }
+
+    private bool StepBars(double dt)
+    {
+        if (_controller is null) return false;
+        double t = FrameTicker.Now, level = Level();
+        double k = 1 - Math.Exp(-dt * 16);
+        bool moving = false;
+        for (int i = 0; i < _bars.Length; i++)
+        {
+            double n = 0.5 + 0.5 * Math.Sin(t * (5.1 + i * 1.7) + i * 2.1) * (0.6 + 0.4 * Math.Sin(t * (2.3 + i * 0.9) + i));
+            double target = level <= 0 ? 0 : level * (0.3 + 0.7 * n);
+            double before = _bars[i];
+            _bars[i] += (target - _bars[i]) * k;
+            if (Math.Abs(_bars[i] - before) > 0.002) moving = true;
+        }
+        return moving && level <= 0; // while audible the 24 fps timer drives frames; settling to rest needs a few more
+    }
+
+    private void DrawBars(DrawingContext dc, double right, double cy, double height, Color color)
+    {
+        const double bw = 3, gap = 2.6;
+        var brush = B(color);
+        for (int i = _bars.Length - 1, n = 0; i >= 0; i--, n++)
+        {
+            double h = 3 + (height - 3) * _bars[i];
+            double x = right - bw - n * (bw + gap);
+            dc.DrawRoundedRectangle(brush, null, new Rect(x, cy - h / 2, bw, h), bw / 2, bw / 2);
+        }
+    }
+
+    // ---------------------------------------------------------------- drawing
+
+    protected override void OnRender(DrawingContext dc)
+    {
+        double p = _presence.Value;
+        if (p < 0.004 || _view == View.None) return;
+
+        double w = _w.Value, h = _h.Value, r = Math.Min(_r.Value, h / 2);
+        double cx = ActualWidth / 2;
+        // At the top the island hangs from the screen edge like a notch; at the bottom it floats above the taskbar.
+        bool notch = !AnchorBottom;
+        double top = notch ? 0 : ActualHeight - Edge - h;
+        _pill = new Rect(cx - w / 2, top, w, h);
+
+        double bump = _pulse.Value * 0.006;
+        double scale = (0.6 + 0.4 * Math.Min(1, p)) * (1 - 0.03 * _press.Value) * (1 + bump);
+        dc.PushTransform(new ScaleTransform(scale, scale, cx, notch ? 0 : top + h));
+        dc.PushOpacity(Math.Clamp(p * 1.5, 0, 1));
+
+        var shape = Shape(_pill, r, notch, Ripple(), FrameTicker.Now * 3.2);
+        // Soft contact shadow so the island separates from light windows; cheap stacked fills, no effect.
+        for (int i = 3; i >= 1; i--)
+        {
+            var sh = _pill;
+            sh.Inflate(i * 2.2, i * 2.2);
+            sh.Offset(0, 2 + i * 1.6);
+            if (notch) sh = new Rect(sh.Left, 0, sh.Width, sh.Bottom);
+            dc.DrawRoundedRectangle(B(Color.FromArgb((byte)(18 / i), 0, 0, 0)), null, sh, r + i * 2.2, r + i * 2.2);
+        }
+        dc.DrawGeometry(B(Ink), null, shape);
+
+        dc.PushClip(new RectangleGeometry(_pill, r, r));
+        double f = _fade.Value;
+        if (_previous != View.None && f < 0.4) DrawLayer(dc, _previous, 1 - f / 0.4, out _);
+        DrawLayer(dc, _view, _previous == View.None ? Math.Clamp(f * 1.4, 0, 1) : Math.Clamp((f - 0.22) / 0.78, 0, 1), out _);
+        dc.Pop();
+
+        dc.Pop();
+        dc.Pop();
+    }
+
+    /// <summary>
+    /// The island outline. As a notch: flat against the top edge with concave shoulders flowing into
+    /// the screen edge. Floating: a capsule. Either way the bottom edge is liquid: while sound plays
+    /// it ripples and swells with the level, calm at the corners and liveliest in the middle.
+    /// </summary>
+    private static Geometry Shape(Rect s, double r, bool notch, double amp, double phase)
+    {
+        double f = notch ? Math.Min(10, s.Height / 3) : 0;
+        var g = new StreamGeometry();
+        using (var c = g.Open())
+        {
+            double x = s.Left, right = s.Right, top = s.Top, b = s.Bottom;
+            if (notch)
+            {
+                c.BeginFigure(new Point(x - f, top - 1), true, true);
+                c.LineTo(new Point(x - f, top), false, false);
+                c.ArcTo(new Point(x, top + f), new Size(f, f), 0, false, SweepDirection.Clockwise, false, false);
+            }
+            else
+            {
+                c.BeginFigure(new Point(x + r, top), true, true);
+                c.ArcTo(new Point(x, top + r), new Size(r, r), 0, false, SweepDirection.Counterclockwise, false, false);
+            }
+            c.LineTo(new Point(x, b - r), false, false);
+            c.ArcTo(new Point(x + r, b), new Size(r, r), 0, false, SweepDirection.Counterclockwise, false, false);
+
+            double x0 = x + r, x1 = right - r;
+            if (amp > 0.05 && x1 - x0 > 12)
+            {
+                for (double px = x0 + 2; px < x1; px += 2)
+                {
+                    double u = (px - x0) / (x1 - x0);
+                    double env = Math.Pow(Math.Sin(Math.PI * u), 1.4);
+                    // Two drifting swells make it read as liquid rather than a sine wave.
+                    double wave = 0.72 * Math.Sin(px / 15 - phase) + 0.28 * Math.Sin(px / 7.5 + phase * 1.3);
+                    c.LineTo(new Point(px, b + amp * env * (0.55 + 0.45 * wave)), true, true);
+                }
+            }
+            c.LineTo(new Point(x1, b), true, true);
+            c.ArcTo(new Point(right, b - r), new Size(r, r), 0, false, SweepDirection.Counterclockwise, false, false);
+            if (notch)
+            {
+                c.LineTo(new Point(right, top + f), false, false);
+                c.ArcTo(new Point(right + f, top), new Size(f, f), 0, false, SweepDirection.Clockwise, false, false);
+                c.LineTo(new Point(right + f, top - 1), false, false);
+            }
+            else
+            {
+                c.LineTo(new Point(right, top + r), false, false);
+                c.ArcTo(new Point(right - r, top), new Size(r, r), 0, false, SweepDirection.Counterclockwise, false, false);
+            }
+        }
+        g.Freeze();
+        return g;
+    }
+
+    /// <summary>How far the liquid edge swells right now (px), from the live bars.</summary>
+    private double Ripple()
+    {
+        if (_view is not (View.Music or View.Game or View.Player)) return 0;
+        double level = 0;
+        foreach (var v in _bars) level += v;
+        level /= _bars.Length;
+        return level <= 0.01 ? 0 : (_view == View.Player ? 1.8 : 1.2) + level * (_view == View.Player ? 3.0 : 2.2);
+    }
+    private void DrawLayer(DrawingContext dc, View view, double alpha, out bool drawn)
+    {
+        drawn = false;
+        if (alpha <= 0.01) return;
+        drawn = true;
+        double s = 0.94 + 0.06 * alpha;
+        dc.PushOpacity(alpha);
+        dc.PushTransform(new ScaleTransform(s, s, _pill.Left + _pill.Width / 2, _pill.Top + _pill.Height / 2));
+        switch (view)
+        {
+            case View.Music: DrawMusic(dc); break;
+            case View.Game: DrawGame(dc); break;
+            case View.Ducking: DrawDucking(dc); break;
+            case View.Clutch: DrawClutch(dc); break;
+            case View.Announce: DrawAnnounce(dc); break;
+            case View.Player: DrawPlayer(dc); break;
+            case View.Status: DrawStatus(dc); break;
+        }
+        dc.Pop();
+        dc.Pop();
+    }
+
+    private FormattedText TitleText(double max) =>
+        _text.Get(_controller?.NowPlaying.Title ?? "", 12.5, TextCache.TextSemi, Colors.White, max);
+
+    private Color Tint => _controller?.NowPlaying.Tint ?? NowPlayingService.DefaultTint;
+
+    private void DrawMusic(DrawingContext dc)
+    {
+        var s = _pill;
+        double cy = s.Top + s.Height / 2;
+        var art = new Rect(s.Left + 6, cy - 12, 24, 24);
+        DrawArt(dc, art, 12);
+        double maxTitle = s.Right - 14 - 26 - 12 - (art.Right + 10);
+        if (maxTitle > 20)
+        {
+            var title = TitleText(Math.Min(170, maxTitle));
+            dc.DrawText(title, new Point(art.Right + 10, cy - title.Height / 2));
+        }
+        DrawBars(dc, s.Right - 14, cy, 16, Tint);
+    }
+
+    private void DrawGame(DrawingContext dc)
+    {
+        var c = _controller!;
+        var s = _pill;
+        double cy = s.Top + s.Height / 2;
+        var icon = new Rect(s.Left + 8, cy - 11, 22, 22);
+        DrawImageTile(dc, GameIcon() ?? Logo, icon, 6);
+        var name = _text.Get(c.GameName, 12.5, TextCache.TextSemi, Colors.White, Math.Max(10, Math.Min(160, s.Right - 54 - icon.Right - 10)));
+        dc.DrawText(name, new Point(icon.Right + 10, cy - name.Height / 2));
+        var color = c.NowPlaying.IsPlaying ? Tint : IslandController.Green;
+        DrawBars(dc, s.Right - 14, cy, 15, color);
+    }
+
+    private void DrawDucking(DrawingContext dc)
+    {
+        var c = _controller!;
+        var s = _pill;
+        double cy = s.Top + s.Height / 2;
+        bool recent = _cue.HasValue && FrameTicker.Now - _cueAt < 3;
+        var category = _cue?.Category ?? CueCategory.Footstep;
+        var color = recent ? IslandController.CueColor(category) : IslandController.White;
+        string icon = recent ? IslandController.CueIcon(category) : Lucide.Volume1;
+        string label = recent ? IslandController.CueLabel(category) : "Lowering music";
+
+        var dot = new Point(s.Left + 6 + 12, cy);
+        dc.DrawEllipse(B(Color.FromArgb(0x33, color.R, color.G, color.B)), null, dot, 12, 12);
+        IconGeometry.Draw(dc, icon, dot, 14, B(color), 2.2);
+        var text = _text.Get(label, 12.5, TextCache.TextSemi, Colors.White, 150);
+        dc.DrawText(text, new Point(dot.X + 20, cy - text.Height / 2));
+
+        var db = _text.Get($"\u2212{c.DuckDb:0} dB", 12.5, TextCache.TextSemi, color);
+        dc.DrawText(db, new Point(s.Right - 16 - db.Width, cy - db.Height / 2));
+        IconGeometry.Draw(dc, Lucide.Music, new Point(s.Right - 16 - db.Width - 12, cy), 13, B(Gray), 2);
+    }
+
+    private void DrawClutch(DrawingContext dc)
+    {
+        var c = _controller!;
+        var s = _pill;
+        double cy = s.Top + s.Height / 2;
+        var dot = new Point(s.Left + 6 + 12, cy);
+        dc.DrawEllipse(B(Color.FromArgb(0x33, 0xFF, 0x45, 0x3A)), null, dot, 12, 12);
+        IconGeometry.Draw(dc, Lucide.Lock, dot, 13, B(IslandController.Red), 2.2);
+        var text = _text.Get("Clutch", 12.5, TextCache.TextSemi, Colors.White);
+        dc.DrawText(text, new Point(dot.X + 20, cy - text.Height / 2));
+        var db = _text.Get($"Music \u2212{c.DuckDb:0} dB", 12.5, TextCache.Text, Gray);
+        dc.DrawText(db, new Point(s.Right - 16 - db.Width, cy - db.Height / 2));
+    }
+
+    private void DrawAnnounce(DrawingContext dc)
+    {
+        if (_controller?.Announcement is not { } a) return;
+        var s = _pill;
+        var tile = new Rect(s.Left + 13, s.Top + (s.Height - 38) / 2, 38, 38);
+        dc.DrawEllipse(B(Color.FromArgb(0x2E, a.Tint.R, a.Tint.G, a.Tint.B)), null, Center(tile), 19, 19);
+        IconGeometry.Draw(dc, a.Icon, new Point(tile.Left + 19, tile.Top + 19), 18, B(a.Tint), 2);
+        double x = tile.Right + 12, max = Math.Max(10, s.Right - 20 - x);
+        var title = _text.Get(a.Title, 14, TextCache.TextSemi, Colors.White, max);
+        var sub = _text.Get(a.Subtitle, 12, TextCache.Text, Gray, max);
+        double y = s.Top + (s.Height - title.Height - sub.Height - 1) / 2;
+        dc.DrawText(title, new Point(x, y));
+        dc.DrawText(sub, new Point(x, y + title.Height + 1));
+    }
+
+    private void DrawPlayer(DrawingContext dc)
+    {
+        var c = _controller!;
+        var np = c.NowPlaying;
+        var s = _pill;
+        double L = s.Left + 22, R = s.Right - 22, T = s.Top, mid = s.Left + s.Width / 2;
+
+        // The cover's colours bloom softly behind it: the artwork shrunk to a few pixels and stretched.
+        if (np.Artwork is BitmapSource art && Glow(art) is { } glow)
+        {
+            var area = new Rect(s.Left - 20, T - 10, s.Width + 40, 190);
+            dc.PushTransform(new MatrixTransform(area.Width, 0, 0, area.Height, area.Left, area.Top));
+            dc.PushOpacity(0.55);
+            dc.PushOpacityMask(GlowMask);
+            dc.DrawDrawing(glow);
+            dc.Pop();
+            dc.Pop();
+            dc.Pop();
+        }
+
+        var cover = new Rect(mid - 44, T + 22, 88, 88);
+        DrawArt(dc, cover, 20);
+
+        // Corners: Earshot (opens the dashboard) and the app the music plays in.
+        _rLogo = new Rect(L - 6, T + 14, 32, 32);
+        DrawButtonBack(dc, _rLogo, "logo");
+        DrawImageTile(dc, Logo, new Rect(L, T + 20, 20, 20), 5);
+        if (np.SourceIcon is { } src) DrawImageTile(dc, src, new Rect(R - 20, T + 20, 20, 20), 5);
+
+        double max = s.Width - 48;
+        var title = _text.Get(np.Title ?? "", 15.5, TextCache.TextSemi, Colors.White, max);
+        var artist = _text.Get(np.Artist ?? "", 13, TextCache.Text, Gray, max);
+        dc.DrawText(title, new Point(mid - title.Width / 2, cover.Bottom + 12));
+        dc.DrawText(artist, new Point(mid - artist.Width / 2, cover.Bottom + 12 + title.Height + 1));
+
+        // Progress in the cover's colour.
+        double py = T + 174;
+        var pos = np.Position;
+        var dur = np.Duration;
+        var track = new Rect(L, py - 2, R - L, 4);
+        dc.DrawRoundedRectangle(B(Color.FromArgb(0x33, 0xFF, 0xFF, 0xFF)), null, track, 2, 2);
+        double frac = dur > TimeSpan.Zero ? Math.Clamp(pos.TotalSeconds / dur.TotalSeconds, 0, 1) : 0;
+        if (frac > 0) dc.DrawRoundedRectangle(B(Tint), null, new Rect(L, py - 2, Math.Max(4, track.Width * frac), 4), 2, 2);
+
+        double cy = T + 208;
+        var elapsed = _text.Get(dur > TimeSpan.Zero ? Time(pos) : "", 11.5, TextCache.Text, Gray);
+        var total = _text.Get(dur > TimeSpan.Zero ? Time(dur) : "", 11.5, TextCache.Text, Gray);
+        dc.DrawText(elapsed, new Point(L, cy - elapsed.Height / 2));
+        dc.DrawText(total, new Point(R - total.Width, cy - total.Height / 2));
+
+        _rPrev = new Rect(mid - 66 - 20, cy - 20, 40, 40);
+        _rPlay = new Rect(mid - 23, cy - 23, 46, 46);
+        _rNext = new Rect(mid + 66 - 20, cy - 20, 40, 40);
+        DrawButtonBack(dc, _rPrev, "prev");
+        DrawButtonBack(dc, _rNext, "next");
+        double grow = _pressed == "play" ? 0.92 : IsOver(_rPlay) ? 1.05 : 1;
+        dc.DrawEllipse(B(Colors.White), null, Center(_rPlay), 22 * grow, 22 * grow);
+        var white = B(Colors.White);
+        IconGeometry.Fill(dc, Lucide.SkipBack, Center(_rPrev), 20, white);
+        var playCenter = Center(_rPlay);
+        if (!np.IsPlaying) playCenter.X += 1.5; // optical centre of the triangle
+        IconGeometry.Fill(dc, np.IsPlaying ? Lucide.Pause : Lucide.Play, playCenter, 19, B(Ink));
+        IconGeometry.Fill(dc, Lucide.SkipForward, Center(_rNext), 20, white);
+    }
+
+    private bool IsOver(Rect r) => IsMouseOver && r.Contains(Mouse.GetPosition(this));
+
+    private Drawing? Glow(BitmapSource art)
+    {
+        if (ReferenceEquals(_glowFor, art)) return _glow;
+        _glowFor = art;
+        _glow = null;
+        try
+        {
+            var tiny = new TransformedBitmap(art, new ScaleTransform(6.0 / art.PixelWidth, 6.0 / art.PixelHeight));
+            tiny.Freeze();
+            var group = new DrawingGroup();
+            group.Children.Add(new ImageDrawing(tiny, new Rect(0, 0, 1, 1)));
+            RenderOptions.SetBitmapScalingMode(group, BitmapScalingMode.Linear);
+            group.Freeze();
+            _glow = group;
+        }
+        catch (Exception) { }
+        return _glow;
+    }
+
+    private static readonly Brush GlowMask = Freeze(new RadialGradientBrush(
+        new GradientStopCollection { new(Color.FromArgb(0xFF, 0, 0, 0), 0), new(Color.FromArgb(0x70, 0, 0, 0), 0.55), new(Color.FromArgb(0, 0, 0, 0), 1) })
+    {
+        Center = new Point(0.5, 0.38), GradientOrigin = new Point(0.5, 0.38), RadiusX = 0.5, RadiusY = 0.62,
+    });
+    private void DrawStatus(DrawingContext dc)
+    {
+        var c = _controller!;
+        var s = _pill;
+        double L = s.Left + 20, R = s.Right - 20, T = s.Top;
+        bool listening = c.Kind(hosted: true) is IslandKind.Listening or IslandKind.Ducking;
+        var icon = new Rect(L, T + 20, 42, 42);
+        DrawImageTile(dc, listening ? GameIcon() ?? Logo : Logo, icon, 11);
+
+        string title = listening ? c.GameName : c.Clutch ? "Clutch mode" : c.Enabled ? "Earshot" : "Earshot is paused";
+        string sub = listening ? $"{c.PresetName} preset \u00B7 listening"
+            : c.Enabled ? $"{c.GameCount} games ready \u00B7 starts on its own" : "Music plays untouched";
+        double tx = icon.Right + 14, tmax = Math.Max(10, R - tx);
+        var t1 = _text.Get(title, 15, TextCache.TextSemi, Colors.White, tmax);
+        var t2 = _text.Get(sub, 12.5, TextCache.Text, Gray, tmax);
+        double ty = icon.Top + (icon.Height - t1.Height - t2.Height - 2) / 2;
+        dc.DrawText(t1, new Point(tx, ty));
+        dc.DrawText(t2, new Point(tx, ty + t1.Height + 2));
+
+        // Music level meter: how far Earshot has the music down right now.
+        double my = T + 92;
+        double duck = c.DuckDb;
+        IconGeometry.Draw(dc, duck >= 0.75 ? Lucide.Volume1 : Lucide.Volume2, new Point(L + 8, my), 15, B(Gray), 2);
+        var label = _text.Get(duck >= 0.75 ? $"\u2212{duck:0} dB" : "Full", 11.5, TextCache.TextSemi, Gray);
+        dc.DrawText(label, new Point(R - label.Width, my - label.Height / 2));
+        double bx = L + 26, bw = R - label.Width - 12 - bx;
+        dc.DrawRoundedRectangle(B(Color.FromArgb(0x38, 0xFF, 0xFF, 0xFF)), null, new Rect(bx, my - 2.5, Math.Max(0, bw), 5), 2.5, 2.5);
+        double frac = Math.Clamp(1 - duck / 30, 0.04, 1);
+        var fill = duck >= 0.75 ? (_cue is { } cue && FrameTicker.Now - _cueAt < 3 ? IslandController.CueColor(cue.Category) : Colors.White) : Colors.White;
+        dc.DrawRoundedRectangle(B(fill), null, new Rect(bx, my - 2.5, Math.Max(5, bw * frac), 5), 2.5, 2.5);
+        _rPrev = _rPlay = _rNext = _rLogo = Rect.Empty;
+    }
+
+    private void DrawButtonBack(DrawingContext dc, Rect r, string id)
+    {
+        if (!IsMouseOver) return;
+        var pos = Mouse.GetPosition(this);
+        if (!r.Contains(pos)) return;
+        byte a = _pressed == id ? (byte)0x30 : (byte)0x1A;
+        dc.DrawEllipse(B(Color.FromArgb(a, 0xFF, 0xFF, 0xFF)), null, Center(r), r.Width / 2, r.Height / 2);
+    }
+
+    private void DrawArt(DrawingContext dc, Rect rect, double radius)
+    {
+        var art = _controller?.NowPlaying.Artwork;
+        if (art is null)
+        {
+            dc.DrawRoundedRectangle(B(Raised), null, rect, radius * rect.Width / 58 + 3, radius * rect.Width / 58 + 3);
+            IconGeometry.Draw(dc, Lucide.Music, Center(rect), rect.Width * 0.5, B(Gray), 2);
+            return;
+        }
+        DrawImageTile(dc, art, rect, rect.Width < 30 ? 7 : radius, cover: true);
+    }
+
+    private static void DrawImageTile(DrawingContext dc, ImageSource image, Rect rect, double radius, bool cover = false)
+    {
+        dc.PushClip(new RectangleGeometry(rect, radius, radius));
+        var target = rect;
+        if (cover && image.Width > 0 && image.Height > 0 && Math.Abs(image.Width - image.Height) > 1)
+        {
+            // Fill the square: crop wide video thumbnails instead of letterboxing them.
+            double scale = Math.Max(rect.Width / image.Width, rect.Height / image.Height);
+            double w = image.Width * scale, h = image.Height * scale;
+            target = new Rect(rect.Left + (rect.Width - w) / 2, rect.Top + (rect.Height - h) / 2, w, h);
+        }
+        dc.DrawImage(image, target);
+        dc.Pop();
+    }
+
+    private ImageSource? GameIcon()
+    {
+        var game = _controller?.Engine.CurrentGame;
+        if (game is null) return null;
+        if (_gameIconId != game.Id)
+        {
+            string id = game.Id;
+            _gameIconId = id;
+            _gameIcon = AppIconService.Request(game.Executables, icon =>
+                        {
+                            if (_gameIconId != id) return;
+                            _gameIcon = icon;
+                            InvalidateVisual();
+                        })
+                        ?? BrandIcons.Tile(game.Executables.Prepend(game.Id));
+        }
+        return _gameIcon;
+    }
+
+    private static ImageSource Logo => _logo ??= LoadLogo();
+
+    private static ImageSource LoadLogo()
+    {
+        var image = new BitmapImage(new Uri("pack://application:,,,/Earshot;component/Assets/logo.png"));
+        image.Freeze();
+        return image;
+    }
+
+    // ---------------------------------------------------------------- input
+
+    protected override void OnMouseEnter(MouseEventArgs e)
+    {
+        base.OnMouseEnter(e);
+        _hoverSince = FrameTicker.Now;
+        Wake();
+    }
+
+    protected override void OnMouseLeave(MouseEventArgs e)
+    {
+        base.OnMouseLeave(e);
+        _leftAt = FrameTicker.Now;
+        _pressed = null;
+        _press.Target = 0;
+        Wake();
+    }
+
+    protected override void OnMouseMove(MouseEventArgs e)
+    {
+        base.OnMouseMove(e);
+        if (_view == View.Player) InvalidateVisual(); // button hover rings
+    }
+
+    protected override void OnMouseLeftButtonDown(MouseButtonEventArgs e)
+    {
+        base.OnMouseLeftButtonDown(e);
+        _pressed = HitButton(e.GetPosition(this)) ?? "pill";
+        if (_pressed == "pill") _press.Target = 1;
+        CaptureMouse();
+        e.Handled = true;
+        Wake();
+    }
+
+    protected override void OnMouseLeftButtonUp(MouseButtonEventArgs e)
+    {
+        base.OnMouseLeftButtonUp(e);
+        ReleaseMouseCapture();
+        var pos = e.GetPosition(this);
+        string? was = _pressed;
+        _pressed = null;
+        _press.Target = 0;
+        Wake();
+        e.Handled = true;
+        if (was is null) return;
+        string? now = HitButton(pos) ?? (_pill.Contains(pos) ? "pill" : null);
+        if (now != was) return;
+
+        var np = _controller?.NowPlaying;
+        switch (was)
+        {
+            case "prev": _ = np?.PreviousAsync(); break;
+            case "play": _ = np?.TogglePlayPauseAsync(); break;
+            case "next": _ = np?.NextAsync(); break;
+            default: OpenRequested?.Invoke(this, ScreenRect(_pill)); break;
+        }
+    }
+
+    private string? HitButton(Point p)
+    {
+        if (_view != View.Player) return null;
+        if (_rPrev.Contains(p)) return "prev";
+        if (_rPlay.Contains(p)) return "play";
+        if (_rNext.Contains(p)) return "next";
+        if (_rLogo.Contains(p)) return "logo";
+        return null;
+    }
+
+    private Rect ScreenRect(Rect local)
+    {
+        var source = PresentationSource.FromVisual(this);
+        if (source?.CompositionTarget is null) return local;
+        var a = source.CompositionTarget.TransformFromDevice.Transform(PointToScreen(local.TopLeft));
+        var b = source.CompositionTarget.TransformFromDevice.Transform(PointToScreen(local.BottomRight));
+        return new Rect(a, b);
+    }
+
+    // ---------------------------------------------------------------- helpers
+
+    private static Point Center(Rect r) => new(r.Left + r.Width / 2, r.Top + r.Height / 2);
+
+    private static string Time(TimeSpan t) =>
+        t.TotalHours >= 1 ? $"{(int)t.TotalHours}:{t.Minutes:00}:{t.Seconds:00}" : $"{(int)t.TotalMinutes}:{t.Seconds:00}";
+
+    private SolidColorBrush B(Color c)
+    {
+        uint key = (uint)(c.A << 24 | c.R << 16 | c.G << 8 | c.B);
+        if (_brushes.TryGetValue(key, out var b)) return b;
+        if (_brushes.Count > 200) _brushes.Clear();
+        b = new SolidColorBrush(c);
+        b.Freeze();
+        _brushes[key] = b;
+        return b;
+    }
+
+    private static T Freeze<T>(T f) where T : Freezable
+    {
+        f.Freeze();
+        return f;
+    }
+}

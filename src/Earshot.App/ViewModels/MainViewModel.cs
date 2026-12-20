@@ -336,7 +336,7 @@ public sealed partial class MainViewModel : ObservableObject
             else if (_suggestionCandidate == found.ProcessName)
             {
                 Suggestion = found;
-                Island.Announce($"Playing {found.DisplayName}?", "Open Earshot to listen to it too", "\uE7FC", IslandController.Violet, 3.2);
+                Island.Announce($"Playing {found.DisplayName}?", "Open Earshot to listen to it too", Icons.Lucide.Gamepad2, IslandController.Blue, 3.2);
             }
             else
             {
@@ -427,7 +427,7 @@ public sealed partial class MainViewModel : ObservableObject
             OnPropertyChanged();
             SettingsChanged();
             IslandSettingsChanged?.Invoke(this, EventArgs.Empty);
-            Island.Announce("Island moved", value == "top" ? "It now sits at the top of your screen" : "It now sits above the taskbar", "\uE8A7", IslandController.Violet, 2);
+            Island.Announce("Island moved", value == "top" ? "It now sits at the top of your screen" : "It now sits above the taskbar", Icons.Lucide.Monitor, IslandController.White, 2);
         }
     }
 
@@ -447,7 +447,7 @@ public sealed partial class MainViewModel : ObservableObject
     /// <summary>Shows a sample notification on the floating island so the user can see where it is.</summary>
     [RelayCommand]
     private void TestIsland() =>
-        Island.Announce("This is the island", "It shows up here while you play", "\uE7FC", IslandController.Violet, 3);
+        Island.Announce("This is the island", "It shows up while you play or listen to music", Icons.Lucide.Sparkles, IslandController.White, 3);
 
     public string ThemeMode
     {
@@ -472,7 +472,7 @@ public sealed partial class MainViewModel : ObservableObject
     {
         WindowsDucking.Disable();
         IsWindowsDuckingOn = WindowsDucking.IsActive;
-        if (!IsWindowsDuckingOn) Island.Announce("Fixed", "Windows no longer turns your game down during calls", "\uE73E", IslandController.Green, 2.4);
+        if (!IsWindowsDuckingOn) Island.Announce("Fixed", "Windows no longer turns your game down during calls", Icons.Lucide.Check, IslandController.Green, 2.4);
     }
 
     // ================================================================== welcome

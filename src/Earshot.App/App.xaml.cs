@@ -1,6 +1,7 @@
 using System.IO;
 using System.Threading;
 using System.Windows;
+using System.Windows.Media;
 using System.Windows.Threading;
 using Earshot.App.Services;
 using Earshot.App.ViewModels;
@@ -32,6 +33,23 @@ public partial class App : Application
     {
         // One Earshot at a time: a second launch just brings the first one forward. A run against
         // a separate --data folder is its own instance, so demos and tests never disturb the real one.
+        int snapshotIndex = Array.FindIndex(e.Args, a => a.Equals("--snapshot-island", StringComparison.OrdinalIgnoreCase));
+        if (snapshotIndex >= 0 && snapshotIndex + 1 < e.Args.Length)
+        {
+            // Offscreen test render: no window, no engine, no hotkeys. Exits when done.
+            try { Island.IslandSnapshots.Render(e.Args[snapshotIndex + 1]); }
+            catch (Exception ex) { File.WriteAllText(Path.Combine(e.Args[snapshotIndex + 1], "snapshot-error.txt"), ex.ToString()); }
+            Shutdown();
+            return;
+        }
+
+        int uiIndex = Array.FindIndex(e.Args, a => a.Equals("--snapshot-ui", StringComparison.OrdinalIgnoreCase));
+        if (uiIndex >= 0 && uiIndex + 1 < e.Args.Length)
+        {
+            SnapshotPages(e.Args, e.Args[uiIndex + 1]);
+            return;
+        }
+
         int dataIndex = Array.FindIndex(e.Args, a => a.Equals("--data", StringComparison.OrdinalIgnoreCase));
         string instance = dataIndex >= 0 && dataIndex + 1 < e.Args.Length
             ? "." + (uint)StringComparer.OrdinalIgnoreCase.GetHashCode(Path.GetFullPath(e.Args[dataIndex + 1]))
@@ -87,6 +105,10 @@ public partial class App : Application
 
         _island = new IslandWindow(_viewModel.Island);
         _island.Configure(_settings.IslandMode, _settings.IslandPosition);
+        _island.OpenRequested += (_, rect) => OpenFromIsland(rect);
+        // Test hooks: a fake track (nothing plays) and the island held open as if hovered.
+        if (e.Args.Contains("--demo-music", StringComparer.OrdinalIgnoreCase)) _viewModel.NowPlaying.StartDemo();
+        Island.OverlayIsland.ForceExpanded = e.Args.Contains("--demo-island-expanded", StringComparer.OrdinalIgnoreCase);
         _viewModel.IslandSettingsChanged += (_, _) => _island.Configure(_settings.IslandMode, _settings.IslandPosition);
 
         _showEvent = new EventWaitHandle(false, EventResetMode.AutoReset, _showEventName);
@@ -108,32 +130,124 @@ public partial class App : Application
         if (!minimized) ShowMainWindow();
     }
 
-    public void ShowMainWindow()
+    /// <summary>The island was clicked: the dashboard morphs out of it (or comes forward if it is already open).</summary>
+    private void OpenFromIsland(Rect pill)
     {
-        if (_window is null)
+        if (_window is { IsVisible: true } open && open.WindowState != WindowState.Minimized)
         {
-            _window = new MainWindow(_viewModel);
-            _window.Closing += (_, args) =>
-            {
-                if (Volatile.Read(ref _shuttingDown) == 1 || !_settings.MinimizeToTrayOnClose) return;
-                args.Cancel = true;
-                _window.Hide();
-                if (!_shownTrayHint)
-                {
-                    _shownTrayHint = true;
-                    _tray?.ShowBalloon("Earshot is still listening", "It keeps managing your music from the tray. Right-click the icon to quit.");
-                }
-            };
-            _window.Closed += (_, _) =>
-            {
-                _window = null;
-                if (!_settings.MinimizeToTrayOnClose) Quit();
-            };
+            open.Activate();
+            return;
         }
 
-        _window.Show();
-        if (_window.WindowState == WindowState.Minimized) _window.WindowState = WindowState.Normal;
-        _window.Activate();
+        EnsureMainWindow();
+        var window = _window!;
+        if (window.WindowState == WindowState.Minimized) window.WindowState = WindowState.Normal;
+
+        var area = SystemParameters.WorkArea;
+        double width = Math.Min(window.Width, area.Width), height = Math.Min(window.Height, area.Height);
+        double left = double.IsNaN(window.Left) || window.Left < area.Left - width + 40 || window.Left > area.Right - 40
+            ? area.Left + (area.Width - width) / 2 : window.Left;
+        double top = double.IsNaN(window.Top) || window.Top < area.Top || window.Top > area.Bottom - 40
+            ? area.Top + (area.Height - height) / 2 : window.Top;
+        var target = window.WindowState == WindowState.Maximized ? area : new Rect(left, top, width, height);
+
+        var snapshot = Island.MorphWindow.Snapshot(window, target.Size);
+        var end = (window.Background as SolidColorBrush)?.Color ?? Colors.Black;
+        _island?.Suppress(1.1);
+        Island.MorphWindow.Play(pill, target, snapshot, end, () =>
+        {
+            window.WindowStartupLocation = WindowStartupLocation.Manual;
+            if (window.WindowState == WindowState.Normal)
+            {
+                window.Left = target.Left;
+                window.Top = target.Top;
+            }
+            // The morph already was the opening animation; skip Windows' own fade-in this once.
+            SetTransitions(window, enabled: false);
+            ShowMainWindow();
+            var restore = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(400) };
+            restore.Tick += (_, _) => { restore.Stop(); SetTransitions(window, enabled: true); };
+            restore.Start();
+        }, Services.ThemeService.ReduceMotion);
+    }
+
+    /// <summary>
+    /// Test hook (--snapshot-ui &lt;folder&gt; --data &lt;folder&gt; [--theme light|dark]): renders each dashboard
+    /// page offscreen to PNG and exits. The engine is constructed but never started, so nothing is
+    /// captured, ducked or registered, and no window is shown.
+    /// </summary>
+    private async void SnapshotPages(string[] args, string folder)
+    {
+        try
+        {
+            Directory.CreateDirectory(folder);
+            int dataArg = Array.FindIndex(args, a => a.Equals("--data", StringComparison.OrdinalIgnoreCase));
+            _store = dataArg >= 0 && dataArg + 1 < args.Length ? new SettingsStore(args[dataArg + 1]) : new SettingsStore(Path.Combine(folder, "data"));
+            _settings = _store.Load();
+            int themeArg = Array.FindIndex(args, a => a.Equals("--theme", StringComparison.OrdinalIgnoreCase));
+            string theme = themeArg >= 0 && themeArg + 1 < args.Length ? args[themeArg + 1] : "dark";
+            ThemeService.Initialize(theme);
+            _viewModel = new MainViewModel(new AdaptiveAudioEngine(Path.Combine(folder, "engine")), _store, _settings, (_, _) => true);
+            var window = new MainWindow(_viewModel);
+            foreach (var page in new[] { "Home", "Games", "Presets", "Music", "Settings" })
+            {
+                _viewModel.Page = page;
+                await Task.Delay(700); // bindings, icons and first frames settle
+                if (Island.MorphWindow.Snapshot(window, new Size(1080, 720)) is System.Windows.Media.Imaging.BitmapSource shot)
+                {
+                    var encoder = new System.Windows.Media.Imaging.PngBitmapEncoder();
+                    encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(shot));
+                    using var file = File.Create(Path.Combine(folder, $"page-{page}-{theme}.png"));
+                    encoder.Save(file);
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            File.WriteAllText(Path.Combine(folder, "snapshot-error.txt"), ex.ToString());
+        }
+        Shutdown();
+    }
+
+    private static void SetTransitions(Window window, bool enabled)
+    {
+        var hwnd = new System.Windows.Interop.WindowInteropHelper(window).EnsureHandle();
+        int disabled = enabled ? 0 : 1;
+        DwmSetWindowAttribute(hwnd, 3 /* DWMWA_TRANSITIONS_FORCEDISABLED */, ref disabled, sizeof(int));
+    }
+
+    [System.Runtime.InteropServices.DllImport("dwmapi.dll")]
+    private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int size);
+
+    private void EnsureMainWindow()
+    {
+        if (_window is not null) return;
+        _window = new MainWindow(_viewModel);
+        _window.Closing += (_, args) =>
+        {
+            if (Volatile.Read(ref _shuttingDown) == 1 || !_settings.MinimizeToTrayOnClose) return;
+            args.Cancel = true;
+            _window.Hide();
+            if (!_shownTrayHint)
+            {
+                _shownTrayHint = true;
+                _tray?.ShowBalloon("Earshot is still listening", "It keeps managing your music from the tray. Right-click the icon to quit.");
+            }
+        };
+        _window.Closed += (_, _) =>
+        {
+            _window = null;
+            if (!_settings.MinimizeToTrayOnClose) Quit();
+        };
+    }
+
+    public void ShowMainWindow()
+    {
+        EnsureMainWindow();
+        var window = _window!;
+        window.Show();
+        if (window.WindowState == WindowState.Minimized) window.WindowState = WindowState.Normal;
+        window.Activate();
     }
 
     private void UpdateTray()

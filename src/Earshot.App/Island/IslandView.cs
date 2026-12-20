@@ -404,8 +404,7 @@ public sealed class IslandView : FrameworkElement, IFrameAnimated
             {
                 var tile = new Rect(s.Left + 13, cy - 20, 40, 40);
                 dc.DrawRoundedRectangle(B(Color.FromArgb(0x33, a.Tint.R, a.Tint.G, a.Tint.B)), null, tile, 12, 12);
-                var glyph = _text.Get(a.Glyph, 16, TextCache.Icons, a.Tint);
-                dc.DrawText(glyph, new Point(tile.Left + (tile.Width - glyph.Width) / 2, tile.Top + (tile.Height - glyph.Height) / 2));
+                Icons.IconGeometry.Draw(dc, a.Icon, new Point(tile.Left + 20, tile.Top + 20), 18, B(a.Tint));
                 var title = _text.Get(a.Title, 14, TextCache.TextSemi, White, _width.Target - 90);
                 dc.DrawText(title, new Point(tile.Right + 13, cy - 19));
                 var sub = _text.Get(a.Subtitle, 12, TextCache.Text, Gray, _width.Target - 90);
@@ -432,7 +431,7 @@ public sealed class IslandView : FrameworkElement, IFrameAnimated
                 _ => (Color.FromRgb(0x8E, 0x8E, 0x93), "Waiting for a game", $"{c.GameCount} games ready \u00B7 starts listening on its own"),
             };
             // Soft light in the state's colour behind the mark, then the app mark with a status badge.
-            var tint = kind == IslandKind.Waiting ? IslandController.Violet : dot;
+            var tint = kind == IslandKind.Waiting ? IslandController.Blue : dot;
             dc.DrawRectangle(Glow(tint), null, new Rect(s.Left - 110, s.Top - 130, 380, 320));
             var mark = new Rect(s.Left + 20, cy - 19, 38, 38);
             dc.DrawImage(Logo, mark);
@@ -455,7 +454,7 @@ public sealed class IslandView : FrameworkElement, IFrameAnimated
         (Color chip, string chipText) = kind switch
         {
             IslandKind.Clutch => (IslandController.Red, "CLUTCH"),
-            IslandKind.Ducking => (IslandController.Violet, "LOWERING MUSIC"),
+            IslandKind.Ducking => (IslandController.Blue, "LOWERING MUSIC"),
             _ => (IslandController.Green, "LISTENING"),
         };
         dc.DrawRectangle(Glow(chip), null, new Rect(s.Left - 120, s.Top - 140, 520, 340));
@@ -493,7 +492,7 @@ public sealed class IslandView : FrameworkElement, IFrameAnimated
         dc.DrawText(vol, new Point(right - vol.Width, top - 6));
         double duck = c.Engine.CurrentDuckDb;
         var volSub = _text.Get(duck >= 0.5 ? $"music \u2212{duck:0.0} dB" : "music at your volume", 12, TextCache.TextSemi,
-            duck >= 0.5 ? Color.FromRgb(0xC9, 0xB8, 0xFF) : Gray);
+            duck >= 0.5 ? Color.FromRgb(0x8E, 0xC5, 0xFF) : Gray);
         dc.DrawText(volSub, new Point(right - volSub.Width, top + 60));
 
         // ---- Second row: what's playing (or what was just heard), and this session's counts.
@@ -661,7 +660,7 @@ public sealed class IslandView : FrameworkElement, IFrameAnimated
     private void DrawBars(DrawingContext dc, Rect area, Color color)
     {
         double ducked = Math.Clamp(1 - _level.Value, 0, 1);
-        var violet = IslandController.Violet;
+        var violet = IslandController.Blue;
         var mixed = Color.FromArgb(color.A,
             (byte)(color.R + (violet.R - color.R) * Math.Min(1, ducked * 3)),
             (byte)(color.G + (violet.G - color.G) * Math.Min(1, ducked * 3)),
@@ -686,13 +685,8 @@ public sealed class IslandView : FrameworkElement, IFrameAnimated
             dc.Pop();
             return;
         }
-        var violet = IslandController.Violet;
-        var bg = new LinearGradientBrush(Color.FromRgb(0x6E, 0x56, 0xCF), Color.FromRgb(0x3E, 0x2C, 0x8F), 45);
-        bg.Freeze();
-        dc.DrawRoundedRectangle(bg, null, rect, radius, radius);
-        var glyph = _text.Get("\uE8D6", 15, TextCache.Icons, Color.FromArgb(0xEE, 0xFF, 0xFF, 0xFF));
-        dc.DrawText(glyph, new Point(rect.Left + (rect.Width - glyph.Width) / 2, rect.Top + (rect.Height - glyph.Height) / 2));
-        _ = violet;
+        dc.DrawRoundedRectangle(B(Color.FromRgb(0x2C, 0x2C, 0x2E)), null, rect, radius, radius);
+        Icons.IconGeometry.Draw(dc, Icons.Lucide.Music, new Point(rect.Left + rect.Width / 2, rect.Top + rect.Height / 2), rect.Width * 0.46, B(Gray));
     }
 
     /// <summary>The Earshot mark: a dot and three arcs.</summary>
@@ -776,17 +770,17 @@ public sealed class IslandView : FrameworkElement, IFrameAnimated
 
     private void BuildPaints()
     {
-        // Water: violet into magenta into pink across, fading into the island below.
+        // Water: clear signal blue deepening to a cooler cyan, fading into the island below.
         _waterFront = Freeze(new LinearGradientBrush(new GradientStopCollection
         {
-            new(Color.FromArgb(0xC8, 0x6D, 0x4D, 0xFF), 0),
-            new(Color.FromArgb(0xC8, 0xA9, 0x4D, 0xFF), 0.55),
-            new(Color.FromArgb(0xC8, 0xFF, 0x4F, 0xA3), 1),
+            new(Color.FromArgb(0xB4, 0x3B, 0x82, 0xF6), 0),
+            new(Color.FromArgb(0xC0, 0x4C, 0xA6, 0xFA), 0.6),
+            new(Color.FromArgb(0xC8, 0x64, 0xD2, 0xFF), 1),
         }, new Point(0, 0), new Point(1, 0)));
         _waterBack = Freeze(new LinearGradientBrush(new GradientStopCollection
         {
-            new(Color.FromArgb(0x50, 0x4F, 0x8B, 0xFF), 0),
-            new(Color.FromArgb(0x50, 0x8F, 0x5C, 0xFF), 1),
+            new(Color.FromArgb(0x48, 0x3B, 0x82, 0xF6), 0),
+            new(Color.FromArgb(0x48, 0x64, 0xD2, 0xFF), 1),
         }, new Point(0, 0), new Point(1, 0)));
         _waterDepth = Freeze(new LinearGradientBrush(Color.FromArgb(0x00, Fill.R, Fill.G, Fill.B), Color.FromArgb(0xE6, Fill.R, Fill.G, Fill.B), 90));
         _graphFade = Freeze(new LinearGradientBrush(new GradientStopCollection
@@ -796,20 +790,15 @@ public sealed class IslandView : FrameworkElement, IFrameAnimated
         }, new Point(0, 0), new Point(1, 0)));
         _miniFront = _waterFront;
         _miniBack = _waterBack;
-        _waterHighlight = new Pen(Freeze(new LinearGradientBrush(Color.FromArgb(0xB0, 0xC9, 0xB8, 0xFF), Color.FromArgb(0xD0, 0xFF, 0xC2, 0xE0), 0)), 1.5) { LineJoin = PenLineJoin.Round };
+        _waterHighlight = new Pen(Freeze(new LinearGradientBrush(Color.FromArgb(0x90, 0xFF, 0xFF, 0xFF), Color.FromArgb(0xC8, 0xFF, 0xFF, 0xFF), 0)), 1.5) { LineJoin = PenLineJoin.Round };
         _waterHighlight.Freeze();
         _borderPen = new Pen(Freeze(new LinearGradientBrush(Color.FromArgb(0x40, 0xFF, 0xFF, 0xFF), Color.FromArgb(0x0C, 0xFF, 0xFF, 0xFF), 90)), 1);
         _borderPen.Freeze();
-        _accentRing = new Pen(Freeze(new LinearGradientBrush(new GradientStopCollection
-        {
-            new(Color.FromArgb(0xD0, 0x7A, 0x5C, 0xFF), 0),
-            new(Color.FromArgb(0x60, 0xB4, 0x4D, 0xFF), 0.5),
-            new(Color.FromArgb(0xD0, 0xFF, 0x4F, 0xA3), 1),
-        }, new Point(0, 0), new Point(1, 1))), 1.4);
+        _accentRing = new Pen(Freeze(new SolidColorBrush(Color.FromArgb(0x38, 0xFF, 0xFF, 0xFF))), 1.2);
         _accentRing.Freeze();
-        _clutchRing = new Pen(Freeze(new LinearGradientBrush(Color.FromArgb(0xD0, 0xFF, 0x4F, 0x6D), Color.FromArgb(0x50, 0xFF, 0x8A, 0x4F), 0)), 1.4);
+        _clutchRing = new Pen(Freeze(new SolidColorBrush(Color.FromArgb(0x90, 0xFF, 0x45, 0x3A))), 1.2);
         _clutchRing.Freeze();
-        _volumeBrush = Freeze(new LinearGradientBrush(Colors.White, Color.FromRgb(0xD4, 0xC6, 0xFF), 90));
+        _volumeBrush = Freeze(new SolidColorBrush(Colors.White));
     }
 
     private static readonly Dictionary<Color, SolidColorBrush> BrushCache = new();

@@ -7,14 +7,14 @@ using Earshot.App.Island;
 namespace Earshot.App;
 
 /// <summary>
-/// Hosts the floating island over everything (including borderless games). It never takes focus,
-/// clicks pass straight through, and the window only exists on screen while the island has
-/// something to show, so it costs nothing the rest of the time.
+/// Hosts the floating island over everything (including borderless games). It never takes focus.
+/// The window is per-pixel transparent, so clicks on the empty area around the pill fall through
+/// to whatever is underneath; the pill itself takes hover and clicks. The window only exists on
+/// screen while the island has something to show, so it costs nothing the rest of the time.
 /// </summary>
 public partial class IslandWindow : Window
 {
     private const int GWL_EXSTYLE = -20;
-    private const int WS_EX_TRANSPARENT = 0x20;
     private const int WS_EX_TOOLWINDOW = 0x80;
     private const int WS_EX_LAYERED = 0x80000;
     private const int WS_EX_NOACTIVATE = 0x8000000;
@@ -29,16 +29,17 @@ public partial class IslandWindow : Window
         InitializeComponent();
         _controller = controller;
         Island.Controller = controller;
+        Island.OpenRequested += (_, rect) => OpenRequested?.Invoke(this, rect);
 
         SourceInitialized += (_, _) =>
         {
             var hwnd = new WindowInteropHelper(this).Handle;
             int style = GetWindowLong(hwnd, GWL_EXSTYLE);
-            SetWindowLong(hwnd, GWL_EXSTYLE, style | WS_EX_TRANSPARENT | WS_EX_TOOLWINDOW | WS_EX_LAYERED | WS_EX_NOACTIVATE);
+            SetWindowLong(hwnd, GWL_EXSTYLE, style | WS_EX_TOOLWINDOW | WS_EX_LAYERED | WS_EX_NOACTIVATE);
         };
 
         // Once the island has collapsed, take the window off screen entirely.
-        _hideTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(300) };
+        _hideTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(400) };
         _hideTimer.Tick += (_, _) =>
         {
             if (_controller.WantsOverlay(_mode) || Island.IsShowing) return;
@@ -53,6 +54,12 @@ public partial class IslandWindow : Window
             if (e.PropertyName == nameof(SystemParameters.WorkArea)) Place();
         };
     }
+
+    /// <summary>The user clicked the island. Carries the pill's rectangle in screen DIPs.</summary>
+    public event EventHandler<Rect>? OpenRequested;
+
+    /// <summary>Hides the pill while the dashboard morphs out of it.</summary>
+    public void Suppress(double seconds) => Island.Suppress(seconds);
 
     public void Configure(string mode, string position)
     {

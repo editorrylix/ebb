@@ -50,8 +50,8 @@ public sealed class TimelineGraph : FrameworkElement, Motion.IFrameAnimated
             new(Color.FromArgb(0x34, accent.R, accent.G, accent.B), 0),
             new(Color.FromArgb(0x00, accent.R, accent.G, accent.B), 1),
         }, 90));
-        _nowHalo = Freeze(new SolidColorBrush(Color.FromArgb(0x30, 0xFF, 0x4F, 0xA3)));
-        _nowDot = Freeze(new SolidColorBrush(Color.FromRgb(0xFF, 0x4F, 0xA3)));
+        _nowHalo = Freeze(new SolidColorBrush(Color.FromArgb(0x30, accent.R, accent.G, accent.B)));
+        _nowDot = Freeze(new SolidColorBrush(accent));
         _nowRing = Freeze(new Pen(Freeze(new SolidColorBrush(surface)), 2));
         _cueBrushes.Clear();
         InvalidateVisual();
@@ -62,7 +62,7 @@ public sealed class TimelineGraph : FrameworkElement, Motion.IFrameAnimated
     private double _gradientPenWidth = -1;
 
     /// <summary>
-    /// The volume line in the accent gradient (violet into pink, oldest to newest). Absolute
+    /// The volume line in the accent colour, fading in from the oldest end. Absolute
     /// coordinates, because a flat line has a zero-height box that a relative gradient can't paint.
     /// </summary>
     private Pen GradientPen(double width)
@@ -71,8 +71,8 @@ public sealed class TimelineGraph : FrameworkElement, Motion.IFrameAnimated
         var brush = new LinearGradientBrush(new GradientStopCollection
         {
             new(Color.FromArgb(0x60, _accent.R, _accent.G, _accent.B), 0),
-            new(_accent, 0.45),
-            new(Color.FromRgb(0xFF, 0x4F, 0xA3), 1),
+            new(_accent, 0.5),
+            new(_accent, 1),
         }, new Point(0, 0), new Point(Math.Max(1, width), 0)) { MappingMode = BrushMappingMode.Absolute };
         brush.Freeze();
         _gradientPen = Freeze(new Pen(brush, 2.4) { LineJoin = PenLineJoin.Round, StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round });
