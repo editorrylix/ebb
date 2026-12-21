@@ -31,9 +31,9 @@ Windows' built-in fix turns down **everything**, your game included, and only fo
 
 **Ebb does it for you, in the background, only to your music, and only for as long as it's needed.**
 
-<p align="center">
-  <a href="docs/ebb-demo.mp4"><img src="docs/demo-poster.jpg" width="100%" alt="Watch the 50-second Ebb demo: the island, a game, the music dipping under footsteps, clutch mode and the dashboard"></a>
-</p>
+https://github.com/user-attachments/assets/e81f0dcf-4938-4606-a6e1-0a93bb48862f
+
+<p align="center"><sub>50 seconds, sound on: watch the music dip under the footsteps.</sub></p>
 
 ## Three things get priority
 
