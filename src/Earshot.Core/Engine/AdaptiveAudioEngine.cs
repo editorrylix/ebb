@@ -211,7 +211,7 @@ public sealed class AdaptiveAudioEngine : IDisposable
         if (!ProcessLoopbackCapture.IsSupported)
         {
             SetStatus(new EngineStatus(EngineState.Unsupported, _preset.Name,
-                Message: "Ebb needs Windows 11 (or Windows 10 build 20348+) to listen to a single game's audio."));
+                Message: "Ebb needs Windows 10 version 2004 or later, or Windows 11, to listen to a single app."));
         }
 
         _music.MusicStarted += (_, _) => _detectTimer.Change(TimeSpan.Zero, TimeSpan.FromSeconds(DetectIntervalSeconds));

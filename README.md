@@ -1,25 +1,31 @@
 <p align="center">
-  <img src="src/Earshot.App/Assets/logo.png" width="84" alt="Ebb logo">
+  <img src="src/Earshot.App/Assets/logo.png" width="96" alt="Ebb logo">
 </p>
 
 <h1 align="center">Ebb</h1>
 
+<h3 align="center">Your music steps aside for what matters.</h3>
+
 <p align="center">
-  <b>Your music steps aside for what matters.</b><br>
-  A free Windows 11 app that automatically lowers Spotify, or any music app, the moment a video,
-  a call or your game needs your ears, then brings it back.
+  Keep Spotify playing while you game, watch and call.<br>
+  Ebb lowers <b>only your music</b>, only when something needs your ears, then brings it back. Automatically.
 </p>
 
 <p align="center">
-  <a href="https://github.com/editorrylix/ebb/releases/latest"><img src="https://img.shields.io/badge/Download-Windows%2011-3A4FC9?style=for-the-badge&logo=windows11&logoColor=white" alt="Download for Windows 11"></a>
-  <a href="https://github.com/editorrylix/ebb/releases/latest"><img src="https://img.shields.io/github/v/release/editorrylix/ebb?style=for-the-badge&color=1B2A78&label=version" alt="Latest version"></a>
-  <img src="https://img.shields.io/badge/price-free-2EA043?style=for-the-badge" alt="Free">
-  <a href="https://github.com/editorrylix/ebb/actions/workflows/build.yml"><img src="https://img.shields.io/github/actions/workflow/status/editorrylix/ebb/build.yml?style=for-the-badge&label=build" alt="Build status"></a>
+  <a href="https://github.com/editorrylix/ebb/releases/latest"><img src="https://img.shields.io/badge/Download_for_Windows-free-3A4FC9?style=for-the-badge&logo=windows11&logoColor=white" alt="Download Ebb for Windows, free"></a>
+</p>
+
+<p align="center">
+  <a href="https://github.com/editorrylix/ebb/releases"><img src="https://img.shields.io/github/downloads/editorrylix/ebb/total?style=flat-square&color=2EA043&label=downloads" alt="Total downloads"></a>
+  <a href="https://github.com/editorrylix/ebb/releases/latest"><img src="https://img.shields.io/github/v/release/editorrylix/ebb?style=flat-square&color=1B2A78&label=version" alt="Latest version"></a>
+  <img src="https://img.shields.io/badge/Windows-10_%7C_11-0078D4?style=flat-square" alt="Windows 10 and 11">
+  <img src="https://img.shields.io/badge/size-5_MB-6E56CF?style=flat-square" alt="5 MB">
+  <a href="https://github.com/editorrylix/ebb/actions/workflows/build.yml"><img src="https://img.shields.io/github/actions/workflow/status/editorrylix/ebb/build.yml?style=flat-square&label=build" alt="Build status"></a>
 </p>
 
 ---
 
-## Your music is fighting everything else
+## Stop alt-tabbing to the volume mixer
 
 > 🎧 Spotify's going. Footsteps behind you. You alt-tab to the volume mixer. **You're dead.**
 >
@@ -29,7 +35,7 @@
 
 Windows' built-in fix turns down **everything**, your game included, and only for calls.
 
-**Ebb does it for you, in the background, only to your music, and only for as long as it's needed.**
+**Ebb does it for you: in the background, only to your music, only for as long as it's needed.**
 
 https://github.com/user-attachments/assets/e81f0dcf-4938-4606-a6e1-0a93bb48862f
 
@@ -129,8 +135,9 @@ The code is public so you can check.
 </details>
 
 <details>
-<summary><b>Windows 10?</b></summary>
-Not yet. Ebb needs Windows' per-app audio capture, which first shipped in Windows 11.
+<summary><b>Does it work on Windows 10?</b></summary>
+Yes, on Windows 10 version 2004 or later (check with <code>winver</code>), and on Windows 11. Ebb uses
+Windows' per-app audio capture, the same feature OBS uses for its application audio source.
 </details>
 
 <details>

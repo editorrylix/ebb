@@ -3,7 +3,7 @@ using System.Runtime.InteropServices;
 namespace Earshot.Core.Capture.Interop;
 
 // Minimal hand-written Core Audio interop for process-loopback capture.
-// Process loopback (Windows 10 build 20348+ / Windows 11) is activated through
+// Process loopback (Windows 10 2004 / build 19041+ and Windows 11) is activated through
 // ActivateAudioInterfaceAsync with the virtual device "VAD\Process_Loopback",
 // which NAudio does not expose in a way we can control precisely enough.
 

@@ -33,8 +33,11 @@ public sealed class ProcessLoopbackCapture : IDisposable
     /// <summary>Raised (on the capture thread) if capture stops unexpectedly.</summary>
     public event EventHandler<Exception>? Faulted;
 
-    /// <summary>Process loopback capture needs Windows 10 build 20348 or Windows 11.</summary>
-    public static bool IsSupported => OperatingSystem.IsWindowsVersionAtLeast(10, 0, 20348);
+    /// <summary>
+    /// Process loopback capture. Documented from build 20348, but it works from Windows 10 2004 (19041),
+    /// as OBS relies on; if activation fails on some build, the engine retries and simply never ducks.
+    /// </summary>
+    public static bool IsSupported => OperatingSystem.IsWindowsVersionAtLeast(10, 0, 19041);
 
     private ProcessLoopbackCapture(int processId, IAudioClient audioClient, IAudioCaptureClient captureClient)
     {
@@ -59,7 +62,7 @@ public sealed class ProcessLoopbackCapture : IDisposable
     {
         if (!IsSupported)
             throw new PlatformNotSupportedException(
-                "Capturing a single app's audio needs Windows 11 (or Windows 10 build 20348 or later).");
+                "Capturing a single app's audio needs Windows 10 version 2004 or later, or Windows 11.");
 
         var audioClient = await ActivateAsync(processId, includeProcessTree, cancellationToken).ConfigureAwait(false);
 
