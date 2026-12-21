@@ -309,27 +309,24 @@ public sealed class NowPlayingService : IDisposable
 
         SourceName = Friendly(aumid, exe);
         SourceIcon = Icons.BrandIcons.Tile(BrandKeys(aumid, exe));
+        // A Store app's own logo is the fallback only: the shell lookup costs ~8 MB private, ~34 MB working set.
         var real = AppIconService.Request(new[] { exe }, icon =>
         {
             SourceIcon = icon;
             Changed?.Invoke(this, EventArgs.Empty);
-        });
+        }, bang >= 0 ? () => _ = LoadPackageLogoAsync(aumid) : null);
         if (real is not null) SourceIcon = real;
-        if (bang >= 0) _ = LoadPackageLogoAsync(aumid);
     }
 
     private async Task LoadPackageLogoAsync(string aumid)
     {
         try
         {
-            var info = global::Windows.ApplicationModel.AppInfo.GetFromAppUserModelId(aumid);
-            if (info is null) return;
-            if (!string.IsNullOrWhiteSpace(info.DisplayInfo.DisplayName)) SourceName = info.DisplayInfo.DisplayName;
-            var logo = info.DisplayInfo.GetLogo(new global::Windows.Foundation.Size(64, 64));
-            var image = await LoadArtworkAsync(logo, 64);
-            if (image is null || _disposed) return;
-            SourceIcon = image;
-            OnUi(() => Changed?.Invoke(this, EventArgs.Empty));
+            var (name, logo) = await Task.Run(() => StoreApp.Read(aumid));
+            if (_disposed) return;
+            if (!string.IsNullOrWhiteSpace(name)) SourceName = name;
+            if (logo is not null) SourceIcon = logo;
+            if (name is not null || logo is not null) Changed?.Invoke(this, EventArgs.Empty);
         }
         catch (Exception) { }
     }
@@ -368,10 +365,7 @@ public sealed class NowPlayingService : IDisposable
         try
         {
             using var stream = await reference.OpenReadAsync();
-            using var source = stream.AsStreamForRead();
-            var buffer = new MemoryStream();
-            await source.CopyToAsync(buffer);
-            buffer.Position = 0;
+            var buffer = new MemoryStream(StoreApp.ReadAll(stream));
             var image = new BitmapImage();
             image.BeginInit();
             image.CacheOption = BitmapCacheOption.OnLoad;

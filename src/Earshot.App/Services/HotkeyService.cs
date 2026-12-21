@@ -1,23 +1,24 @@
 using System.Runtime.InteropServices;
 using System.Windows.Input;
-using System.Windows.Interop;
 
 namespace Earshot.App.Services;
 
-/// <summary>System-wide shortcuts (e.g. Ctrl+Alt+M), delivered through a message-only window.</summary>
+/// <summary>
+/// System-wide shortcuts (e.g. Ctrl+Alt+M), delivered through a message-only window. It is a plain
+/// Win32 window, not a WPF HwndSource: any HwndSource starts WPF's GPU renderer (~45 MB) even unseen.
+/// </summary>
 public sealed class HotkeyService : IDisposable
 {
     private const int WM_HOTKEY = 0x0312;
     private const uint MOD_ALT = 0x1, MOD_CONTROL = 0x2, MOD_SHIFT = 0x4, MOD_WIN = 0x8, MOD_NOREPEAT = 0x4000;
 
-    private readonly HwndSource _source;
+    private readonly MessageWindow _source;
     private readonly Dictionary<string, int> _ids = new();
     private readonly HashSet<int> _registered = new();
 
     public HotkeyService()
     {
-        _source = new HwndSource(new HwndSourceParameters("EbbHotkey") { ParentWindow = new IntPtr(-3) }); // HWND_MESSAGE
-        _source.AddHook(WndProc);
+        _source = new MessageWindow(OnHotkey);
     }
 
     /// <summary>Raised with the name the shortcut was registered under.</summary>
@@ -66,19 +67,27 @@ public sealed class HotkeyService : IDisposable
         return vk != 0 && modifiers != 0;
     }
 
-    private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
+    private void OnHotkey(int id)
     {
-        if (msg == WM_HOTKEY)
+        foreach (var (name, value) in _ids)
+            if (value == id) Pressed?.Invoke(this, name);
+    }
+
+    private sealed class MessageWindow : System.Windows.Forms.NativeWindow
+    {
+        private readonly Action<int> _hotkey;
+
+        public MessageWindow(Action<int> hotkey)
         {
-            int id = wParam.ToInt32();
-            foreach (var (name, value) in _ids)
-            {
-                if (value != id) continue;
-                Pressed?.Invoke(this, name);
-                handled = true;
-            }
+            _hotkey = hotkey;
+            CreateHandle(new System.Windows.Forms.CreateParams { Caption = "EbbHotkey", Parent = new IntPtr(-3) }); // HWND_MESSAGE
         }
-        return IntPtr.Zero;
+
+        protected override void WndProc(ref System.Windows.Forms.Message m)
+        {
+            if (m.Msg == WM_HOTKEY) _hotkey(m.WParam.ToInt32());
+            else base.WndProc(ref m);
+        }
     }
 
     private void Unregister(int id)
@@ -89,8 +98,7 @@ public sealed class HotkeyService : IDisposable
     public void Dispose()
     {
         foreach (var id in _registered.ToList()) Unregister(id);
-        _source.RemoveHook(WndProc);
-        _source.Dispose();
+        _source.DestroyHandle();
     }
 
     [DllImport("user32.dll", SetLastError = true)]

@@ -150,25 +150,20 @@ public sealed class TrayIcon : IDisposable
         if (!grayscale)
             return new System.Drawing.Icon(stream, Forms.SystemInformation.SmallIconSize);
 
-        var decoder = new IconBitmapDecoder(stream, BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
-        var frame = decoder.Frames.OrderBy(f => Math.Abs(f.PixelWidth - 32)).First();
-        var gray = new FormatConvertedBitmap(frame, PixelFormats.Gray8, null, 0);
-        // Keep the alpha channel: draw the grey version through the original as an opacity mask.
-        var visual = new DrawingVisual();
-        using (var dc = visual.RenderOpen())
+        // GDI+, not WPF: a RenderTargetBitmap would start WPF's Direct3D for one tiny icon.
+        using var colour = new System.Drawing.Icon(stream, 32, 32).ToBitmap();
+        using var bmp = new System.Drawing.Bitmap(colour.Width, colour.Height);
+        using (var g = System.Drawing.Graphics.FromImage(bmp))
+        using (var attributes = new System.Drawing.Imaging.ImageAttributes())
         {
-            dc.PushOpacityMask(new ImageBrush(frame));
-            dc.PushOpacity(0.75);
-            dc.DrawImage(gray, new Rect(0, 0, frame.PixelWidth, frame.PixelHeight));
+            float r = 0.299f, gr = 0.587f, bl = 0.114f; // luminance; alpha kept at 75%
+            attributes.SetColorMatrix(new System.Drawing.Imaging.ColorMatrix(new[]
+            {
+                new[] { r, r, r, 0, 0f }, new[] { gr, gr, gr, 0, 0f }, new[] { bl, bl, bl, 0, 0f },
+                new[] { 0, 0, 0, 0.75f, 0f }, new[] { 0, 0, 0, 0, 1f },
+            }));
+            g.DrawImage(colour, new System.Drawing.Rectangle(0, 0, bmp.Width, bmp.Height), 0, 0, colour.Width, colour.Height, System.Drawing.GraphicsUnit.Pixel, attributes);
         }
-        var bitmap = new RenderTargetBitmap(frame.PixelWidth, frame.PixelHeight, 96, 96, PixelFormats.Pbgra32);
-        bitmap.Render(visual);
-        var encoder = new PngBitmapEncoder();
-        encoder.Frames.Add(BitmapFrame.Create(bitmap));
-        using var png = new MemoryStream();
-        encoder.Save(png);
-        png.Position = 0;
-        using var bmp = new System.Drawing.Bitmap(png);
         return System.Drawing.Icon.FromHandle(bmp.GetHicon());
     }
 

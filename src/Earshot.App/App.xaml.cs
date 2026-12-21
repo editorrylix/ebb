@@ -104,15 +104,19 @@ public partial class App : Application
         _viewModel.EnabledChanged += (_, _) => UpdateTray();
         UpdateTray();
 
-        _island = new IslandWindow(_viewModel.Island);
-        _island.Configure(_settings.IslandMode, _settings.IslandPosition, _viewModel.IslandAnchor);
-        _island.OpenRequested += (_, rect) => OpenFromIsland(rect);
+        // The island window is built the first time it has to appear: any WPF visual, even unseen,
+        // makes WPF load Direct3D and the GPU driver (~10-45 MB), which a tray app at rest can skip.
+        _viewModel.Island.Changed += (_, _) => ShowIslandIfWanted();
+        _viewModel.Island.KindMayHaveChanged += (_, _) => ShowIslandIfWanted();
         // Test hooks: a fake track (nothing plays) and the island held open as if hovered.
         if (e.Args.Contains("--demo-music", StringComparer.OrdinalIgnoreCase)) _viewModel.NowPlaying.StartDemo();
         Island.OverlayIsland.ForceExpanded = e.Args.Contains("--demo-island-expanded", StringComparer.OrdinalIgnoreCase);
-        _viewModel.IslandSettingsChanged += (_, _) => _island.Configure(_settings.IslandMode, _settings.IslandPosition, _viewModel.IslandAnchor);
-        _island.HoldRequested += (_, _) => _viewModel.ToggleClutchCommand.Execute(null);
-        _island.PlacementChanged += (_, placed) => _viewModel.SetIslandPlacement(placed.Dock, placed.Anchor.X, placed.Anchor.Y);
+        _viewModel.IslandSettingsChanged += (_, _) =>
+        {
+            _island?.Configure(_settings.IslandMode, _settings.IslandPosition, _viewModel.IslandAnchor);
+            ShowIslandIfWanted();
+        };
+        ShowIslandIfWanted();
 
         _showEvent = new EventWaitHandle(false, EventResetMode.AutoReset, _showEventName);
         var listener = new Thread(() =>
@@ -198,12 +202,24 @@ public partial class App : Application
 
     private bool _morphing;
 
-    /// <summary>Tray or second launch: the dashboard grows out of where the island rests.</summary>
-    private void OpenFromHome()
+    private IslandWindow EnsureIsland()
     {
-        if (_island is null) ShowMainWindow();
-        else OpenFromIsland(_island.HomePill());
+        if (_island is not null) return _island;
+        var island = _island = new IslandWindow(_viewModel!.Island);
+        island.Configure(_settings.IslandMode, _settings.IslandPosition, _viewModel.IslandAnchor);
+        island.OpenRequested += (_, rect) => OpenFromIsland(rect);
+        island.HoldRequested += (_, _) => _viewModel.ToggleClutchCommand.Execute(null);
+        island.PlacementChanged += (_, placed) => _viewModel.SetIslandPlacement(placed.Dock, placed.Anchor.X, placed.Anchor.Y);
+        return island;
     }
+
+    private void ShowIslandIfWanted()
+    {
+        if (_island is null && _viewModel!.Island.WantsOverlay(_settings.IslandMode)) EnsureIsland();
+    }
+
+    /// <summary>Tray or second launch: the dashboard grows out of where the island rests.</summary>
+    private void OpenFromHome() => OpenFromIsland(EnsureIsland().HomePill());
 
     private static Color BackgroundOf(Window window) => (window.Background as SolidColorBrush)?.Color ?? Colors.Black;
 
@@ -214,7 +230,7 @@ public partial class App : Application
     private void CollapseToIsland(bool minimize)
     {
         var window = _window;
-        if (window is null || !window.IsVisible || window.WindowState == WindowState.Minimized || _island is null)
+        if (window is null || !window.IsVisible || window.WindowState == WindowState.Minimized)
         {
             if (window is not null && minimize) window.WindowState = WindowState.Minimized;
             else window?.Hide();
@@ -233,8 +249,9 @@ public partial class App : Application
         restore.Tick += (_, _) => { restore.Stop(); SetTransitions(window, enabled: true); };
         restore.Start();
 
-        _island.Suppress(0.5);
-        Island.MorphWindow.PlayBack(from, _island.HomePill(), shot, background, null, Services.ThemeService.ReduceMotion);
+        var island = EnsureIsland();
+        island.Suppress(0.5);
+        Island.MorphWindow.PlayBack(from, island.HomePill(), shot, background, null, Services.ThemeService.ReduceMotion);
     }
 
     /// <summary>Keeps the island out of the way while the dashboard is the thing in front.</summary>

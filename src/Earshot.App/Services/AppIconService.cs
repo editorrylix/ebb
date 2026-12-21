@@ -26,7 +26,7 @@ public static class AppIconService
     private const int Size = 64;
     private static readonly ConcurrentDictionary<string, ImageSource> Memory = new(StringComparer.OrdinalIgnoreCase);
     private static readonly ConcurrentDictionary<string, DateTime> Misses = new(StringComparer.OrdinalIgnoreCase);
-    private static readonly BlockingCollection<(string[] Names, Action<ImageSource> Done)> Queue = new();
+    private static readonly BlockingCollection<(string[] Names, Action<ImageSource> Done, Action? Missing)> Queue = new();
     private static readonly string CacheDir = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Earshot", "icons");
     private static Thread? _worker;
@@ -34,15 +34,16 @@ public static class AppIconService
 
     /// <summary>
     /// Finds an icon for the first of <paramref name="processNames"/> that has one and hands it to
-    /// <paramref name="onReady"/> on the UI thread. Returns the icon at once when it's in memory.
+    /// <paramref name="onReady"/> on the UI thread (or calls <paramref name="onMissing"/> there if none has one).
+    /// Returns the icon at once when it's in memory.
     /// </summary>
-    public static ImageSource? Request(IReadOnlyList<string> processNames, Action<ImageSource> onReady)
+    public static ImageSource? Request(IReadOnlyList<string> processNames, Action<ImageSource> onReady, Action? onMissing = null)
     {
         foreach (var name in processNames)
             if (Memory.TryGetValue(name, out var hit)) return hit;
         if (processNames.Count == 0) return null;
         EnsureWorker();
-        Queue.Add((processNames.ToArray(), onReady));
+        Queue.Add((processNames.ToArray(), onReady, onMissing));
         return null;
     }
 
@@ -60,7 +61,7 @@ public static class AppIconService
 
     private static void Work()
     {
-        foreach (var (names, done) in Queue.GetConsumingEnumerable())
+        foreach (var (names, done, missing) in Queue.GetConsumingEnumerable())
         {
             ImageSource? icon = null;
             foreach (var name in names)
@@ -69,7 +70,11 @@ public static class AppIconService
                 catch (Exception ex) { Debug.WriteLine($"icon {name}: {ex.Message}"); }
                 if (icon is not null) break;
             }
-            if (icon is null) continue;
+            if (icon is null)
+            {
+                if (missing is not null) Application.Current?.Dispatcher.BeginInvoke(missing);
+                continue;
+            }
             var app = Application.Current;
             app?.Dispatcher.BeginInvoke(() => done(icon));
         }

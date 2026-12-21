@@ -1,10 +1,11 @@
-<Project Sdk="Microsoft.NET.Sdk">
+﻿<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <TargetFramework>net8.0-windows10.0.19041.0</TargetFramework>
+    <TargetFramework>net8.0-windows</TargetFramework>
     <UseWPF>true</UseWPF>
-    <NoWarn>$(NoWarn);WFAC010</NoWarn>
+    <!-- CA1416: the projection is tagged Windows 10 1809+, which Ebb requires anyway. CA2257: generated projection code. -->
+    <NoWarn>$(NoWarn);WFAC010;CA1416;CA2257</NoWarn>
     <UseWindowsForms>true</UseWindowsForms>
     <RootNamespace>Earshot.App</RootNamespace>
     <AssemblyName>Ebb</AssemblyName>
@@ -25,7 +26,16 @@
 
   <ItemGroup>
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.3.2" />
+    <!-- Project only the WinRT types Ebb uses (media controls) instead of the whole 24 MB Windows SDK. -->
+    <PackageReference Include="Microsoft.Windows.CsWinRT" Version="2.2.0" />
+    <PackageReference Include="Microsoft.Windows.SDK.Contracts" Version="10.0.19041.1" ExcludeAssets="all" GeneratePathProperty="true" />
   </ItemGroup>
+
+  <PropertyGroup>
+    <CsWinRTIncludes>Windows.Media.Control;Windows.Media.MediaPlaybackAutoRepeatMode;Windows.Media.MediaPlaybackType;Windows.Storage.Streams.IRandomAccessStream;Windows.Storage.Streams.IInputStream;Windows.Storage.Streams.IOutputStream;Windows.Storage.Streams.IContentTypeProvider;Windows.Storage.Streams.IBuffer;Windows.Storage.Streams.InputStreamOptions;Windows.Foundation</CsWinRTIncludes>
+    <CsWinRTExcludes>Windows.Foundation.Diagnostics;Windows.Foundation.Collections;Windows.Foundation.PropertyValue;Windows.Storage.Streams.IRandomAccessStreamReferenceStatics;Windows.Storage.Streams.IRandomAccessStreamStatics;Windows.Storage.Streams.IBufferFactory;Windows.Storage.Streams.IBufferStatics</CsWinRTExcludes>
+    <CsWinRTWindowsMetadata>$(PkgMicrosoft_Windows_SDK_Contracts)\ref\netstandard2.0</CsWinRTWindowsMetadata>
+  </PropertyGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\Earshot.Core\Earshot.Core.csproj" />
