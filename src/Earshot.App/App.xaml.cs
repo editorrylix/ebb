@@ -33,6 +33,15 @@ public partial class App : Application
     {
         // One Ebb at a time: a second launch just brings the first one forward. A run against
         // a separate --data folder is its own instance, so demos and tests never disturb the real one.
+        int recordIndex = Array.FindIndex(e.Args, a => a.Equals("--record-island", StringComparison.OrdinalIgnoreCase));
+        if (recordIndex >= 0 && recordIndex + 1 < e.Args.Length)
+        {
+            // Offscreen frame sequences for the demo video: no window, no engine, no audio.
+            try { Island.IslandRecorder.Record(e.Args[recordIndex + 1]); }
+            catch (Exception ex) { File.WriteAllText(Path.Combine(e.Args[recordIndex + 1], "record-error.txt"), ex.ToString()); }
+            Shutdown();
+            return;
+        }
         int snapshotIndex = Array.FindIndex(e.Args, a => a.Equals("--snapshot-island", StringComparison.OrdinalIgnoreCase));
         if (snapshotIndex >= 0 && snapshotIndex + 1 < e.Args.Length)
         {

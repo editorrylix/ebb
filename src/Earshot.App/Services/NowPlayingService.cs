@@ -59,7 +59,8 @@ public sealed class NowPlayingService : IDisposable
         {
             CatchUpTimeline();
             var p = _position;
-            if (IsPlaying && _positionAt != default) p += DateTime.UtcNow - _positionAt;
+            if (_demo) p += TimeSpan.FromSeconds(Motion.FrameTicker.Now - _demoAt); // the recorder's stepped clock
+            else if (IsPlaying && _positionAt != default) p += DateTime.UtcNow - _positionAt;
             if (_duration > TimeSpan.Zero && p > _duration) p = _duration;
             return p < TimeSpan.Zero ? TimeSpan.Zero : p;
         }
@@ -177,9 +178,29 @@ public sealed class NowPlayingService : IDisposable
         SourceIcon = Icons.BrandIcons.Tile(new[] { "spotify" });
         _duration = TimeSpan.FromSeconds(215);
         _position = TimeSpan.FromSeconds(85);
+        // Test hook for the demo video: EBB_DEMO_TRACK="title|artist|cover.png|seconds|position".
+        if (Environment.GetEnvironmentVariable("EBB_DEMO_TRACK")?.Split('|') is [var title, var artist, var cover, var length, var at])
+        {
+            var image = new BitmapImage();
+            image.BeginInit();
+            image.CacheOption = BitmapCacheOption.OnLoad;
+            image.DecodePixelWidth = 160;
+            image.UriSource = new Uri(Path.GetFullPath(cover));
+            image.EndInit();
+            image.Freeze();
+            Title = title;
+            Artist = artist;
+            Artwork = image;
+            Tint = Vivid(image);
+            _duration = TimeSpan.FromSeconds(double.Parse(length, System.Globalization.CultureInfo.InvariantCulture));
+            _position = TimeSpan.FromSeconds(double.Parse(at, System.Globalization.CultureInfo.InvariantCulture));
+        }
         _positionAt = DateTime.UtcNow;
+        _demoAt = Motion.FrameTicker.Now;
         Changed?.Invoke(this, EventArgs.Empty);
     }
+
+    private double _demoAt;
 
     private async Task Send(Func<GlobalSystemMediaTransportControlsSession, Task<bool>> action)
     {

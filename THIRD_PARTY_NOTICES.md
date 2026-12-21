@@ -26,3 +26,7 @@ Copyright 2020 Mark Heath. Licensed under the MIT License (https://github.com/na
 ## CommunityToolkit.Mvvm 8.3.2
 
 Copyright .NET Foundation and Contributors. Licensed under the MIT License (https://github.com/CommunityToolkit/dotnet/blob/main/License.md).
+
+## C#/WinRT (Microsoft.Windows.CsWinRT 2.2.0)
+
+Copyright (c) Microsoft Corporation. Licensed under the MIT License (https://github.com/microsoft/CsWinRT/blob/master/LICENSE).

@@ -34,7 +34,10 @@ public static class FrameTicker
     private static TimeSpan _lastRenderTime;
 
     /// <summary>Seconds since the app started; a steady clock for ambient motion.</summary>
-    public static double Now => Clock.Elapsed.TotalSeconds;
+    public static double Now => FixedNow ?? Clock.Elapsed.TotalSeconds;
+
+    /// <summary>Test hooks only: a clock the recorder steps itself, so offscreen frames are deterministic.</summary>
+    internal static double? FixedNow { get; set; }
 
     /// <summary>Asks for every frame until <paramref name="item"/> reports it has settled.</summary>
     public static void Request(IFrameAnimated item)

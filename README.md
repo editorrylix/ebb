@@ -12,6 +12,20 @@
 </p>
 
 <p align="center">
+  <a href="https://github.com/editorrylix/ebb/releases/latest"><b>Download for Windows 11</b></a>
+  &nbsp;·&nbsp;
+  <a href="docs/ebb-demo.mp4"><b>Watch the 50-second demo (with sound)</b></a>
+</p>
+
+<p align="center">
+  <a href="https://github.com/editorrylix/ebb/actions/workflows/build.yml"><img src="https://github.com/editorrylix/ebb/actions/workflows/build.yml/badge.svg" alt="Build"></a>
+</p>
+
+<p align="center">
+  <img src="docs/demo.gif" width="100%" alt="The island at the top of the screen: music playing, the player on hover, a game starting, the music dipping under footsteps, then clutch">
+</p>
+
+<p align="center">
   <img src="docs/dashboard-dark.png" width="49%" alt="Ebb dashboard at night: a starry cloud sky, Google Chrome has priority, Spotify lowered to 38%">
   <img src="docs/dashboard-light.png" width="49%" alt="Ebb dashboard at dawn: pastel clouds, the same moment in light mode">
 </p>
@@ -65,19 +79,30 @@ the diagnostic recording yourself.
 
 ## Light on your PC
 
-Ebb is built to disappear while you play. Sitting in the tray it uses well under 1% of one CPU
-core. Outside games it only listens while there is music to lower, it scans processes without
-full system snapshots, and it animates only what's on screen.
+Ebb is built to disappear while you play. Measured in the tray at rest:
+
+| | |
+|---|---|
+| App size | 5 MB |
+| CPU | about 1 ms per second (0.1% of one core) |
+| Memory | about 25 MB private |
+
+It waits on Windows' own notifications instead of polling, listens only while there is music to
+lower, and draws nothing until there's something to show.
 
 ## Requirements
 
-- Windows 11, or Windows 10 build 20348 or later (for per-app audio capture)
-- [.NET 8 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/8.0)
+- Windows 11 (Ebb needs Windows' per-app audio capture, which arrived in build 20348)
 
 ## Download
 
-Grab the latest `Ebb.exe` from [Releases](https://github.com/editorrylix/ebb/releases), run it,
-and play some music. There's nothing to set up.
+From [Releases](https://github.com/editorrylix/ebb/releases/latest), pick one:
+
+- **`Ebb.exe`** (5 MB) if you have the [.NET 8 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/8.0).
+  If you don't, Windows tells you and links to it on first run.
+- **`Ebb-standalone.zip`** (69 MB) needs nothing installed: unzip and run.
+
+Then play some music. There's nothing to set up.
 
 ## Why is the code public?
 
@@ -107,4 +132,7 @@ the code is not allowed. Bug reports and ideas are very welcome in
 
 Icons from [Lucide](https://lucide.dev) (ISC). Type set in
 [Plus Jakarta Sans](https://github.com/tokotype/PlusJakartaSans) (OFL). Audio plumbing by
-[NAudio](https://github.com/naudio/NAudio). Full notices in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+[NAudio](https://github.com/naudio/NAudio). The demo video was made with
+[Remotion](https://github.com/remotion-dev/remotion) from real offscreen frames of the app; its music is
+"Chill Wave" by Kevin MacLeod ([incompetech.com](https://incompetech.com)), licensed under
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Full notices in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
