@@ -179,6 +179,9 @@ public sealed class AdaptiveAudioEngine : IDisposable
     /// <summary>Raised on a timer thread when the set of running library games changes.</summary>
     public event EventHandler? RunningGamesChanged;
 
+    /// <summary>Raised on a background thread when the window in front changes.</summary>
+    public event EventHandler? ForegroundChanged;
+
     /// <summary>The session in progress, if Ebb is listening to a game.</summary>
     public SessionStats? CurrentSession
     {
@@ -215,7 +218,11 @@ public sealed class AdaptiveAudioEngine : IDisposable
         _music.Start();
         _foreground = new ForegroundTracker();
         // Re-evaluate soon after an app switch, once the user has settled (alt-tabbing past windows).
-        _foreground.Changed += (_, _) => _detectTimer.Change(TimeSpan.FromMilliseconds(350), TimeSpan.FromSeconds(DetectIntervalSeconds));
+        _foreground.Changed += (_, _) =>
+        {
+            _detectTimer.Change(TimeSpan.FromMilliseconds(350), TimeSpan.FromSeconds(DetectIntervalSeconds));
+            ForegroundChanged?.Invoke(this, EventArgs.Empty);
+        };
         _detectTimer.Change(TimeSpan.Zero, TimeSpan.FromSeconds(DetectIntervalSeconds));
     }
 
@@ -356,7 +363,7 @@ public sealed class AdaptiveAudioEngine : IDisposable
             else StopListener(ref _call);
 
             var current = _game;
-            var found = settings.GameMode ? GameDetector.Find(settings.Games, processes, current?.ProcessId ?? 0) : null;
+            var found = settings.GameMode && running.Count > 0 ? GameDetector.Find(settings.Games, processes, current?.ProcessId ?? 0) : null;
 
             if (found is null)
             {

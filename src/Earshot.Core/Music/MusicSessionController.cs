@@ -19,10 +19,11 @@ public sealed class MusicSessionController : IDisposable
     /// <summary>Called once per control tick with (now, dt) in seconds. Returns the gain to apply (0..1).</summary>
     public delegate double GainProvider(double now, double dt);
 
-    private const double RefreshIntervalSeconds = 2.0;
+    // New sessions and devices arrive as notifications; the slow rescan is only a safety net.
+    private const double RefreshIntervalSeconds = 30.0;
     private const int TickMilliseconds = 15;
     private const int IdleTickMilliseconds = 60;
-    private const int EmptyTickMilliseconds = 250; // no music app open: only the 2 s rescan matters
+    private const int EmptyTickMilliseconds = 1000; // no music app open: a duck request or new session wakes us anyway
     private const double IdleAfterSeconds = 1.0;
     private const double HeardDb = -60;
     private const float UserChangeThreshold = 0.015f;
@@ -76,6 +77,24 @@ public sealed class MusicSessionController : IDisposable
 
     public void Start() => _thread.Start();
 
+    private DeviceWatcher? _deviceWatcher;
+
+    /// <summary>Called from Windows' notification threads: rescan on the control thread soon.</summary>
+    private void Rescan()
+    {
+        _sourcesChanged = true;
+        _wake.Set();
+    }
+
+    private sealed class DeviceWatcher(Action changed) : IMMNotificationClient
+    {
+        public void OnDeviceStateChanged(string deviceId, DeviceState newState) => changed();
+        public void OnDeviceAdded(string pwstrDeviceId) => changed();
+        public void OnDeviceRemoved(string deviceId) => changed();
+        public void OnDefaultDeviceChanged(DataFlow flow, Role role, string defaultDeviceId) => changed();
+        public void OnPropertyValueChanged(string pwstrDeviceId, PropertyKey key) { }
+    }
+
     /// <summary>Makes the control thread tick right away (call when a duck is requested).</summary>
     public void Wake() => _wake.Set();
 
@@ -99,6 +118,7 @@ public sealed class MusicSessionController : IDisposable
         try
         {
             enumerator = new MMDeviceEnumerator();
+            enumerator.RegisterEndpointNotificationCallback(_deviceWatcher = new DeviceWatcher(Rescan));
             while (!_stopping)
             {
                 double now = clock.Elapsed.TotalSeconds;
@@ -134,6 +154,7 @@ public sealed class MusicSessionController : IDisposable
             RestoreAll();
             foreach (var device in _devices.Values) device.Dispose();
             _devices.Clear();
+            if (_deviceWatcher is not null) try { enumerator?.UnregisterEndpointNotificationCallback(_deviceWatcher); } catch (COMException) { }
             enumerator?.Dispose();
         }
     }
@@ -162,6 +183,7 @@ public sealed class MusicSessionController : IDisposable
             if (!_devices.TryGetValue(id, out var device))
             {
                 _devices[id] = device = endpoint;
+                device.AudioSessionManager.OnSessionCreated += (_, _) => Rescan();
             }
             else
             {

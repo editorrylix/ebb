@@ -76,6 +76,9 @@ public static class GameSuggester
         "GameBar", "Notepad", "mstsc", "vmconnect", "Figma", "Photoshop", "Resolve", "Premiere Pro", "Blender",
     };
 
+    /// <summary>Cheap enough for the UI thread: most probes stop here.</summary>
+    public static bool ForegroundIsFullScreen() => GetForegroundWindow() is var h && h != IntPtr.Zero && IsFullScreen(h);
+
     public static GameSuggestion? Probe(IReadOnlyCollection<string> known, IReadOnlyCollection<string> ignored)
     {
         var hwnd = GetForegroundWindow();

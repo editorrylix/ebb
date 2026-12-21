@@ -13,6 +13,8 @@
     <Description>Your music steps aside for what matters.</Description>
     <ApplicationIcon>Assets\earshot.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <!-- ReadyToRun code is good enough: no background re-JIT burning CPU for the first minutes. -->
+    <TieredCompilation>false</TieredCompilation>
   </PropertyGroup>
 
   <ItemGroup>

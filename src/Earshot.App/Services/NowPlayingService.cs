@@ -41,13 +41,23 @@ public sealed class NowPlayingService : IDisposable
     public ImageSource? SourceIcon { get; private set; }
 
     public bool CanSkip { get; private set; }
-    public TimeSpan Duration => _duration;
+    public TimeSpan Duration { get { CatchUpTimeline(); return _duration; } }
+
+    // Players report the timeline often; read it only when something actually shows it.
+    private volatile bool _timelineDirty;
+    private void CatchUpTimeline()
+    {
+        if (!_timelineDirty || _demo) return;
+        _timelineDirty = false;
+        ReadTimeline();
+    }
 
     /// <summary>Playback position now, moving on between the player's own updates.</summary>
     public TimeSpan Position
     {
         get
         {
+            CatchUpTimeline();
             var p = _position;
             if (IsPlaying && _positionAt != default) p += DateTime.UtcNow - _positionAt;
             if (_duration > TimeSpan.Zero && p > _duration) p = _duration;
@@ -111,7 +121,7 @@ public sealed class NowPlayingService : IDisposable
     /// <summary>Jumps to <paramref name="fraction"/> (0..1) of the track.</summary>
     public Task SeekAsync(double fraction)
     {
-        if (_duration <= TimeSpan.Zero) return Task.CompletedTask;
+        if (Duration <= TimeSpan.Zero) return Task.CompletedTask;
         var target = TimeSpan.FromTicks((long)(_duration.Ticks * Math.Clamp(fraction, 0, 1)));
         // Move the bar at once; the player confirms through its timeline event.
         _position = target;
@@ -223,7 +233,7 @@ public sealed class NowPlayingService : IDisposable
 
     private void OnMediaChanged(GlobalSystemMediaTransportControlsSession s, MediaPropertiesChangedEventArgs e) => OnUi(Refresh);
     private void OnPlaybackChanged(GlobalSystemMediaTransportControlsSession s, PlaybackInfoChangedEventArgs e) => OnUi(() => { ReadTimeline(); Refresh(); });
-    private void OnTimelineChanged(GlobalSystemMediaTransportControlsSession s, TimelinePropertiesChangedEventArgs e) => OnUi(ReadTimeline);
+    private void OnTimelineChanged(GlobalSystemMediaTransportControlsSession s, TimelinePropertiesChangedEventArgs e) => _timelineDirty = true;
 
     private void ReadTimeline()
     {

@@ -17,7 +17,9 @@ public static class ProcessScanner
     private static readonly Dictionary<int, ProcessEntry> Known = new();
     private static int[] _ids = new int[1024];
     private static long _relearnAt;
-    private const long RelearnMilliseconds = 30_000; // an id can be reused; start afresh now and then
+    // A relearn costs ~45 ms; an exited pid is dropped at once, so this only guards against an id reused
+    // within one 2 s tick. shortcut: no creation-time check; add one if a stale name ever shows up.
+    private const long RelearnMilliseconds = 600_000;
 
     public static List<ProcessEntry> Snapshot()
     {

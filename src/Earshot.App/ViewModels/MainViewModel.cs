@@ -93,6 +93,10 @@ public sealed partial class MainViewModel : ObservableObject
         InitNow();
 
         engine.StatusChanged += (_, status) => Application.Current?.Dispatcher.BeginInvoke(() => ApplyStatus(status));
+        // The hidden live tick parks at rest; anything that could need it starts it again.
+        engine.ForegroundChanged += (_, _) => Application.Current?.Dispatcher.BeginInvoke(WakeLive);
+        Island.Changed += (_, _) => WakeLive();
+        NowPlaying.Changed += (_, _) => WakeLive();
         engine.RunningGamesChanged += (_, _) => Application.Current?.Dispatcher.BeginInvoke(ApplyRunningGames);
         engine.SessionEnded += (_, _) => Application.Current?.Dispatcher.BeginInvoke(() => UpdateSession());
         RefreshUsage();
@@ -233,8 +237,9 @@ public sealed partial class MainViewModel : ObservableObject
             _dashboardVisible = value;
             if (value)
             {
-                NowSlow(); // catch the rows up straight away
+                SlowTick(_engine.Now); // catch the rows up straight away
                 SetLiveInterval(50);
+                WakeLive();
             }
         }
     }
@@ -245,6 +250,11 @@ public sealed partial class MainViewModel : ObservableObject
         if (_liveTimer.Interval != interval) _liveTimer.Interval = interval;
     }
 
+    private void WakeLive()
+    {
+        if (!_liveTimer.IsEnabled) _liveTimer.Start();
+    }
+
     private void LiveTick()
     {
         double now = _engine.Now;
@@ -252,6 +262,7 @@ public sealed partial class MainViewModel : ObservableObject
         _lastLiveTime = now;
         double duck = _engine.CurrentDuckDb;
         if (duck > 0.75) _loweredSeconds += dt;
+        bool park = false;
         if (_dashboardVisible)
         {
             double gain = Math.Pow(10, -duck / 20);
@@ -262,9 +273,12 @@ public sealed partial class MainViewModel : ObservableObject
         }
         else
         {
-            // Hidden: 10 Hz while anything is going on (the island reacts to it), 4 Hz at rest.
-            bool busy = duck > 0.05 || Island.Clutch || _status.State == EngineState.Listening || NowPlaying.IsPlaying;
+            // Hidden: 10 Hz while ducking or listening (the island reacts to it), 4 Hz at rest; playback changes arrive as events.
+            bool busy = duck > 0.05 || Island.Clutch || _status.State == EngineState.Listening;
             SetLiveInterval(busy ? 100 : 250);
+            // Nothing can change without an event waking us: stop ticking altogether (a timer alone costs ~1-2 ms/s).
+            park = !busy && _status.CallName is null && !(Island.Announcement?.Until > Motion.FrameTicker.Now)
+                && Suggestion is null && !GameSuggester.ForegroundIsFullScreen();
         }
 
         foreach (var cue in _engine.GetCues(_lastCueTime))
@@ -290,6 +304,7 @@ public sealed partial class MainViewModel : ObservableObject
         // Slow work runs on wall time, whatever the tick rate.
         if (now - _lastSlow >= 1) { _lastSlow = now; SlowTick(now); }
         if (now - _lastProbe >= 3) { _lastProbe = now; ProbeForGames(); }
+        if (park) { _liveTimer.Stop(); _lastLiveTime = double.NaN; }
     }
 
     private void SlowTick(double now)
@@ -374,6 +389,7 @@ public sealed partial class MainViewModel : ObservableObject
     private async void ProbeForGames()
     {
         if (_probing || Suggestion is not null || _status is { State: EngineState.Listening, Mode: EngineMode.Game }) return;
+        if (!GameSuggester.ForegroundIsFullScreen()) { _suggestionCandidate = null; return; }
         _probing = true;
         try
         {
