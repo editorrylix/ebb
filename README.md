@@ -1,115 +1,151 @@
 <p align="center">
-  <img src="src/Earshot.App/Assets/logo.png" width="72" alt="">
+  <img src="src/Earshot.App/Assets/logo.png" width="84" alt="Ebb logo">
 </p>
 
 <h1 align="center">Ebb</h1>
 
-<p align="center"><b>Your music steps aside for what matters.</b></p>
-
 <p align="center">
-  A tiny Windows app that keeps your music playing while you watch, call or play,
-  and lowers only the music, gently and only for as long as something needs your ears.
+  <b>Your music steps aside for what matters.</b><br>
+  A free Windows 11 app that automatically lowers Spotify, or any music app, the moment a video,
+  a call or your game needs your ears, then brings it back.
 </p>
 
 <p align="center">
-  <a href="https://github.com/editorrylix/ebb/releases/latest"><b>Download for Windows 11</b></a>
-  &nbsp;·&nbsp;
-  <a href="docs/ebb-demo.mp4"><b>Watch the 50-second demo (with sound)</b></a>
-</p>
-
-<p align="center">
-  <a href="https://github.com/editorrylix/ebb/actions/workflows/build.yml"><img src="https://github.com/editorrylix/ebb/actions/workflows/build.yml/badge.svg" alt="Build"></a>
-</p>
-
-<p align="center">
-  <img src="docs/demo.gif" width="100%" alt="The island at the top of the screen: music playing, the player on hover, a game starting, the music dipping under footsteps, then clutch">
-</p>
-
-<p align="center">
-  <img src="docs/dashboard-dark.png" width="49%" alt="Ebb dashboard at night: a starry cloud sky, Google Chrome has priority, Spotify lowered to 38%">
-  <img src="docs/dashboard-light.png" width="49%" alt="Ebb dashboard at dawn: pastel clouds, the same moment in light mode">
+  <a href="https://github.com/editorrylix/ebb/releases/latest"><img src="https://img.shields.io/badge/Download-Windows%2011-3A4FC9?style=for-the-badge&logo=windows11&logoColor=white" alt="Download for Windows 11"></a>
+  <a href="https://github.com/editorrylix/ebb/releases/latest"><img src="https://img.shields.io/github/v/release/editorrylix/ebb?style=for-the-badge&color=1B2A78&label=version" alt="Latest version"></a>
+  <img src="https://img.shields.io/badge/price-free-2EA043?style=for-the-badge" alt="Free">
+  <a href="https://github.com/editorrylix/ebb/actions/workflows/build.yml"><img src="https://img.shields.io/github/actions/workflow/status/editorrylix/ebb/build.yml?style=for-the-badge&label=build" alt="Build status"></a>
 </p>
 
 ---
 
-## The problem
+## Your music is fighting everything else
 
-You play music while you do everything else. Then a video starts, a friend talks on Discord,
-or footsteps come round the corner in your game, and you're reaching for the volume.
-Windows' own "communications ducking" turns *everything* down, your game included, and only
-for calls.
+> 🎧 Spotify's going. Footsteps behind you. You alt-tab to the volume mixer. **You're dead.**
+>
+> 📺 A video starts. You can't hear a word. Pause the music, play the video, **forget to unpause.**
+>
+> 🎙️ Your friend says something on Discord. **"Wait, say that again?"**
 
-## What Ebb does
+Windows' built-in fix turns down **everything**, your game included, and only for calls.
 
-Ebb listens to the one app that matters right now, and only that app, and moves only your music:
-
-| Mode | What gets priority | What happens |
-|---|---|---|
-| **Focus** | The app in front: a video, a lesson, a stream | When it speaks or plays, the music dips. When it stops, the music drifts back. |
-| **Calls** | Discord, Teams, Zoom, Slack and more | Voices come first, even when the call is in the background. |
-| **Game** | 28 games out of the box, plus any you add | Footsteps, callouts and gunfire duck the music in the moment, not every bit of ambience. |
-
-Your game, your voice chat and every other app stay exactly as loud as you set them.
-If Ebb is closed mid-dip, your music volume is put back next time it starts.
+**Ebb does it for you, in the background, only to your music, and only for as long as it's needed.**
 
 <p align="center">
-  <img src="docs/island-player.png" width="460" alt="The floating island: artwork, title, why the music is lower, Hold, seek, shuffle, play and repeat">
+  <a href="docs/ebb-demo.mp4"><img src="docs/demo-poster.jpg" width="100%" alt="Watch the 50-second Ebb demo: the island, a game, the music dipping under footsteps, clutch mode and the dashboard"></a>
 </p>
 
-## Features
+## Three things get priority
 
-- **A floating island** at the edge of your screen: a mini player with artwork, seek,
-  shuffle and repeat. It shows why the music is lower and grows only when the music steps aside.
-  Drag it to any edge, or anywhere; it remembers.
-- **Hold:** press <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>N</kbd> to keep the music right down for a
-  clutch moment, and press it again to let go. <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>M</kbd> pauses Ebb.
-- **A clear dashboard:** every app Ebb hears, marked *Priority* or *Music*, with live level meters
-  and the music's current volume, so you always know why it moved.
-- **9 presets** (Competitive, Battle royale, Story, Voice only and more) shape how deep and how fast
-  the music moves.
-- **Works with** Spotify, Apple Music, TIDAL, Deezer, YouTube Music, Amazon Music, foobar2000,
-  MusicBee, VLC and more. Browsers can be added too.
-- **Light and dark** follow Windows.
+<table>
+  <tr>
+    <td width="33%" valign="top">
+      <h3>🎮 Your game</h3>
+      Footsteps, callouts and gunfire dip the music <b>for that moment</b>, not for every bit of
+      ambience. 28 games built in, add any other.
+    </td>
+    <td width="33%" valign="top">
+      <h3>📺 The app in front</h3>
+      A video, a lesson or a stream starts talking: the music steps aside. It stops: the music
+      drifts back.
+    </td>
+    <td width="33%" valign="top">
+      <h3>📞 Calls</h3>
+      Discord, Teams, Zoom, Slack and more. Voices come first, even when the call is in the
+      background.
+    </td>
+  </tr>
+</table>
 
-## Private by design
+Only your music moves. Your game, your voice chat and every other app stay exactly as loud as you set them.
 
-Ebb runs entirely on your PC. It listens to one app's audio through Windows' per-process
-loopback: never your microphone, and never sent anywhere. Nothing is recorded unless you turn on
-the diagnostic recording yourself.
+## The island
 
-## Light on your PC
+<table>
+  <tr>
+    <td width="50%"><img src="docs/island-player.png" alt="The Ebb island: a floating mini player with artwork, seek, shuffle, repeat and a Hold button"></td>
+    <td width="50%" valign="top">
+      <ul>
+        <li>A tiny pill at the edge of your screen that <b>shows why</b> the music moved.</li>
+        <li>Hover it for a full player: artwork, seek, shuffle, repeat.</li>
+        <li><b>Hold</b> (<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>N</kbd>) keeps the music right down for a clutch round.</li>
+        <li>Drag it to any edge, or anywhere. It remembers.</li>
+      </ul>
+    </td>
+  </tr>
+</table>
 
-Ebb is built to disappear while you play. Measured in the tray at rest:
+## The dashboard
 
-| | |
-|---|---|
-| App size | 5 MB |
-| CPU | about 1 ms per second (0.1% of one core) |
-| Memory | about 25 MB private |
+<p align="center">
+  <img src="docs/dashboard-dark.png" width="49%" alt="Ebb dashboard in dark mode: Google Chrome has priority, Spotify lowered to 38%">
+  <img src="docs/dashboard-light.png" width="49%" alt="Ebb dashboard in light mode, the same moment">
+</p>
 
-It waits on Windows' own notifications instead of polling, listens only while there is music to
-lower, and draws nothing until there's something to show.
+Every app Ebb hears, marked *Priority* or *Music*, with live levels, so you always know why the
+volume moved. Nine presets (Competitive, Battle royale, Story, Voice only…) set how deep and how fast.
+Light and dark follow Windows.
 
-## Requirements
+## Built to disappear
 
-- Windows 11 (Ebb needs Windows' per-app audio capture, which arrived in build 20348)
+<table>
+  <tr>
+    <td align="center" width="25%"><h2>5 MB</h2>the whole app</td>
+    <td align="center" width="25%"><h2>~0.1%</h2>of one CPU core at rest</td>
+    <td align="center" width="25%"><h2>~25 MB</h2>of memory</td>
+    <td align="center" width="25%"><h2>0</h2>network calls</td>
+  </tr>
+</table>
+
+**Private by design.** Ebb runs entirely on your PC. It hears one app at a time through Windows'
+per-app audio capture: never your microphone, never recorded, never sent anywhere.
 
 ## Download
 
-From [Releases](https://github.com/editorrylix/ebb/releases/latest), pick one:
+1. Get it from [**Releases**](https://github.com/editorrylix/ebb/releases/latest):
+   - **`Ebb.exe`** (5 MB). It needs the [.NET 8 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/8.0); Windows offers it on first run if it's missing.
+   - **`Ebb-standalone.zip`** (69 MB). Nothing to install: unzip and run.
+2. Play some music. That's it.
 
-- **`Ebb.exe`** (5 MB) if you have the [.NET 8 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/8.0).
-  If you don't, Windows tells you and links to it on first run.
-- **`Ebb-standalone.zip`** (69 MB) needs nothing installed: unzip and run.
+Works with Spotify, Apple Music, TIDAL, Deezer, YouTube Music, Amazon Music, foobar2000,
+MusicBee, VLC and more.
 
-Then play some music. There's nothing to set up.
+## FAQ
+
+<details>
+<summary><b>Will it turn down my game or Discord?</b></summary>
+No. Ebb only ever changes your music apps' volume in the Windows mixer. Everything else stays where you set it.
+</details>
+
+<details>
+<summary><b>Does it work with YouTube, Netflix or Twitch in my browser?</b></summary>
+Yes. Whatever app is in front gets priority, browsers included.
+</details>
+
+<details>
+<summary><b>Does it listen to my microphone or send anything online?</b></summary>
+No. It hears only the one app that has priority, on your PC, and makes no network calls at all.
+The code is public so you can check.
+</details>
+
+<details>
+<summary><b>Windows 10?</b></summary>
+Not yet. Ebb needs Windows' per-app audio capture, which first shipped in Windows 11.
+</details>
+
+<details>
+<summary><b>Windows SmartScreen warns me. Is it safe?</b></summary>
+The app isn't code-signed yet, so Windows doesn't recognise it. Choose <i>More info</i>, then
+<i>Run anyway</i>. Every line of the source is here to read.
+</details>
 
 ## Why is the code public?
 
-So you don't have to take my word for it. Ebb listens to audio, so you should be able to check
-exactly what it does: no network calls, no microphone, no telemetry. Read every line.
+So you don't have to take my word for it. Ebb listens to audio, so you should be able to see
+exactly what it does.
 
-To build it yourself:
+<details>
+<summary>Build it yourself</summary>
 
 ```powershell
 git clone https://github.com/editorrylix/ebb
@@ -118,21 +154,17 @@ cd ebb
 dotnet test tests\Earshot.Core.Tests
 ```
 
-The code is split into `Earshot.Core` (capture, analysis, ducking engine; no UI) and `Earshot.App`
-(WPF: dashboard, island, tray). The projects keep their original working name.
+`Earshot.Core` holds capture, analysis and the ducking engine (no UI). `Earshot.App` is the WPF
+dashboard, island and tray. The projects keep their original working name.
+</details>
 
 ## License
 
-Ebb is **source-available**, not open source, under the
-[PolyForm Strict License 1.0.0](LICENSE). Using it is free. Copying, modifying or redistributing
-the code is not allowed. Bug reports and ideas are very welcome in
+**Source-available**, not open source: [PolyForm Strict 1.0.0](LICENSE). Using Ebb is free.
+Copying, modifying or redistributing the code is not allowed. Bugs and ideas are welcome in
 [Issues](https://github.com/editorrylix/ebb/issues).
 
-## Acknowledgements
-
-Icons from [Lucide](https://lucide.dev) (ISC). Type set in
-[Plus Jakarta Sans](https://github.com/tokotype/PlusJakartaSans) (OFL). Audio plumbing by
-[NAudio](https://github.com/naudio/NAudio). The demo video was made with
-[Remotion](https://github.com/remotion-dev/remotion) from real offscreen frames of the app; its music is
-"Chill Wave" by Kevin MacLeod ([incompetech.com](https://incompetech.com)), licensed under
-[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Full notices in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+<sub>Icons: [Lucide](https://lucide.dev) (ISC). Type: [Plus Jakarta Sans](https://github.com/tokotype/PlusJakartaSans) (OFL).
+Audio: [NAudio](https://github.com/naudio/NAudio). Demo video made with [Remotion](https://github.com/remotion-dev/remotion)
+from real frames of the app; music "Chill Wave" by Kevin MacLeod ([incompetech.com](https://incompetech.com)),
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Full notices in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).</sub>
