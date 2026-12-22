@@ -167,10 +167,12 @@ public sealed partial class GameViewModel : ObservableObject
         }
     }
 
-    [ObservableProperty] private bool _isRunning;
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(ShowRunning))] private bool _isRunning;
+
+    public bool ShowRunning => IsRunning && !IsActive;
 
     /// <summary>Ebb is listening to this game right now.</summary>
-    [ObservableProperty] private bool _isActive;
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(ShowRunning))] private bool _isActive;
 
     /// <summary>Set without reporting a change (used when a preset is deleted).</summary>
     public void SetPresetSilently(PresetViewModel preset)

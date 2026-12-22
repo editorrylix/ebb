@@ -666,7 +666,7 @@
                                             </StackPanel>
                                             <Grid Grid.Column="2" Margin="0,0,14,0">
                                                 <Border Style="{StaticResource Badge}" Background="{DynamicResource SuccessSoft}"
-                                                        Visibility="{Binding IsRunning, Converter={StaticResource BoolToVisibility}}">
+                                                        Visibility="{Binding ShowRunning, Converter={StaticResource BoolToVisibility}}">
                                                     <TextBlock Text="Running" Style="{StaticResource BadgeText}" Foreground="{DynamicResource Success}"/>
                                                 </Border>
                                                 <Border Style="{StaticResource Badge}" Background="{DynamicResource AccentSoft}"
