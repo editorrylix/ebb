@@ -106,7 +106,7 @@ public sealed class IslandController
         Clutch = clutch;
 
         // Only a game gets a hello: following the window in front happens all day and should stay silent.
-        if (Mode == EngineMode.Game && ShowInGames && (previousMode != EngineMode.Game || previousGame != GameName))
+        if (Mode == EngineMode.Game && (previousMode != EngineMode.Game || previousGame != GameName))
             Announce(GameName, "Game mode · listening for what matters", Icons.Lucide.Gamepad2, Green);
         else if (clutch && !previousClutch)
             Announce("Clutch mode", $"Music held right down · {ClutchHotkey} to release", Icons.Lucide.Lock, Red, 2.4);
@@ -124,7 +124,7 @@ public sealed class IslandController
     {
         if (presetName == PresetName) return;
         PresetName = presetName;
-        if (InGame && ShowInGames) Announce(presetName, $"Preset for {GameName}", Icons.Lucide.SlidersHorizontal, White, 1.8);
+        if (InGame) Announce(presetName, $"Preset for {GameName}", Icons.Lucide.SlidersHorizontal, White, 1.8);
         Changed?.Invoke(this, EventArgs.Empty);
     }
 
@@ -163,30 +163,15 @@ public sealed class IslandController
         if (!hosted && Announcement is { } a && a.Until > FrameTicker.Now) return IslandKind.Announce;
         if (Clutch) return IslandKind.Clutch;
         if (InGame)
-        {
-            if (!hosted && !ShowInGames) return IslandKind.Hidden;
-            return DuckVisible() ? IslandKind.Ducking : IslandKind.Listening;
-        }
+            return DuckVisible() && (hosted || ShowInGames) ? IslandKind.Ducking : IslandKind.Listening;
         // Outside games the island only speaks up while the music is actually stepping aside.
         if (Enabled && DuckVisible()) return IslandKind.Ducking;
         if (!hosted && MusicActive) return IslandKind.Music;
         return Enabled ? IslandKind.Waiting : IslandKind.Paused;
     }
 
-    private bool _showInGames = true;
-
-    /// <summary>Show the floating pill while a game is running (clutch still shows).</summary>
-    public bool ShowInGames
-    {
-        get => _showInGames;
-        set
-        {
-            if (_showInGames == value) return;
-            _showInGames = value;
-            Changed?.Invoke(this, EventArgs.Empty);
-            KindMayHaveChanged?.Invoke(this, EventArgs.Empty);
-        }
-    }
+    /// <summary>Show the ducking pill over games (clutch and hellos always show).</summary>
+    public bool ShowInGames { get; set; } = true;
 
     /// <summary>Dips this deep are worth showing; once shown, the pill stays a moment so it never flickers.</summary>
     public const double VisibleDuckDb = 4;

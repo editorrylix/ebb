@@ -958,8 +958,8 @@
                             <Rectangle Style="{StaticResource Divider}"/>
                             <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding IslandInGames}" Margin="0,12">
                                 <StackPanel>
-                                    <TextBlock Text="Show pill while gaming" Style="{StaticResource RowTitle}"/>
-                                    <TextBlock Text="Turn off to hide the floating island during games. Clutch still shows." Style="{StaticResource RowText}"/>
+                                    <TextBlock Text="Show over games" Style="{StaticResource RowTitle}"/>
+                                    <TextBlock Text="A tiny pill while the music dips for a sound. Clutch always shows." Style="{StaticResource RowText}"/>
                                 </StackPanel>
                             </CheckBox>
                         </StackPanel>
