@@ -225,6 +225,8 @@ public static class BuiltInPresets
         new() { Name = "Deezer", ProcessName = "Deezer" },
         new() { Name = "Amazon Music", ProcessName = "Amazon Music" },
         new() { Name = "SoundCloud", ProcessName = "SoundCloud" },
+        new() { Name = "Sonora", ProcessName = "sonora" },
+        new() { Name = "Sonora Soloist", ProcessName = "soloist" },
         new() { Name = "foobar2000", ProcessName = "foobar2000" },
         new() { Name = "MusicBee", ProcessName = "MusicBee" },
         new() { Name = "AIMP", ProcessName = "AIMP" },

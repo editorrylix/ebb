@@ -38,6 +38,7 @@ public sealed class NowPlayingService : IDisposable
 
     /// <summary>The app the track plays in, e.g. "Spotify", and its icon once found.</summary>
     public string SourceName { get; private set; } = "";
+    public string SourceProcessName { get; private set; } = "";
     public ImageSource? SourceIcon { get; private set; }
 
     public bool CanSkip { get; private set; }
@@ -231,7 +232,8 @@ public sealed class NowPlayingService : IDisposable
         }
         catch (Exception) { }
 
-        if (!ReferenceEquals(best, _session))
+        bool sourceChanged = !ReferenceEquals(best, _session);
+        if (sourceChanged)
         {
             if (_session is not null)
             {
@@ -250,6 +252,7 @@ public sealed class NowPlayingService : IDisposable
             ReadTimeline();
         }
         Refresh();
+        if (sourceChanged) Changed?.Invoke(this, EventArgs.Empty);
     }
 
     private void OnMediaChanged(GlobalSystemMediaTransportControlsSession s, MediaPropertiesChangedEventArgs e) => OnUi(Refresh);
@@ -329,6 +332,7 @@ public sealed class NowPlayingService : IDisposable
         if (exe.Contains('.')) exe = exe.Split('.').Last();
 
         SourceName = Friendly(aumid, exe);
+        SourceProcessName = exe;
         SourceIcon = Icons.BrandIcons.Tile(BrandKeys(aumid, exe));
         // A Store app's own logo is the fallback only: the shell lookup costs ~8 MB private, ~34 MB working set.
         var real = AppIconService.Request(new[] { exe }, icon =>

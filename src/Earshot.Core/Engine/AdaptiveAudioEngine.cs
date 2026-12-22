@@ -126,6 +126,7 @@ public sealed class AdaptiveAudioEngine : IDisposable
     private Listener? _focus;
     private Listener? _call;
     private readonly Dictionary<string, string> _displayNames = new(StringComparer.OrdinalIgnoreCase);
+    private volatile string? _playingMediaSource;
 
     /// <summary>A capture of one app (the one in front, or a call app) and what it hears.</summary>
     private sealed class Listener
@@ -202,6 +203,14 @@ public sealed class AdaptiveAudioEngine : IDisposable
         _music.Wake();
     }
 
+    public void SetPlayingMediaSource(string? processName)
+    {
+        string? next = string.IsNullOrWhiteSpace(processName) ? null : processName.Trim();
+        if (string.Equals(_playingMediaSource, next, StringComparison.OrdinalIgnoreCase)) return;
+        _playingMediaSource = next;
+        UpdateAutoMusicSources();
+    }
+
     public void Start(AppSettings settings)
     {
         if (_started) throw new InvalidOperationException("Already started.");
@@ -243,6 +252,7 @@ public sealed class AdaptiveAudioEngine : IDisposable
         }
 
         _music.SetSources(copy.MusicSources.Where(s => s.Enabled).Select(s => s.ProcessName));
+        UpdateAutoMusicSources();
         if (!copy.Enabled)
         {
             _envelope.Clear();
@@ -704,6 +714,17 @@ public sealed class AdaptiveAudioEngine : IDisposable
     }
 
     private double EffectiveSensitivity() => Math.Clamp(_settings.Sensitivity + _preset.SensitivityOffset, 0, 1);
+
+    private void UpdateAutoMusicSources()
+    {
+        AppSettings settings;
+        lock (_stateLock) settings = _settings;
+        string? candidate = _playingMediaSource;
+        IEnumerable<string> media = MusicSourceDetector.IsAutoMediaSourceAllowed(candidate, settings, ShellProcesses)
+            ? new[] { candidate! }
+            : Array.Empty<string>();
+        _music.SetAutoMediaSources(media, MusicSourceDetector.BlockedAutoProcesses(settings, ShellProcesses));
+    }
 
     private void SetStatus(EngineStatus status)
     {
