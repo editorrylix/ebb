@@ -71,6 +71,7 @@ public sealed partial class MainViewModel : ObservableObject
         _clutchHotkeyText = settings.ClutchHotkey;
 
         NowPlaying = new NowPlayingService();
+        NowPlaying.Changed += (_, _) => _engine.SetPlayingMediaSource(NowPlaying.IsPlaying ? NowPlaying.SourceProcessName : null);
         NowPlaying.Start(() => _settings.MusicSources.Where(s => s.Enabled).Select(s => s.ProcessName).ToList());
         Island = new IslandController(engine, NowPlaying)
         {

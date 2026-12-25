@@ -86,6 +86,20 @@ public sealed class SettingsTests : IDisposable
     }
 
     [Fact]
+    public void BuiltInSonoraSources_AreMergedIntoExistingSettings()
+    {
+        Assert.Contains(new AppSettings().MusicSources, s => s.ProcessName == "sonora" && s.Name == "Sonora" && s.Enabled);
+        Assert.Contains(new AppSettings().MusicSources, s => s.ProcessName == "soloist" && s.Name == "Sonora Soloist" && s.Enabled);
+
+        var settings = new AppSettings();
+        settings.MusicSources.RemoveAll(s => s.ProcessName is "sonora" or "soloist");
+        settings.MergeDefaults();
+
+        Assert.Contains(settings.MusicSources, s => s.ProcessName == "sonora" && s.Name == "Sonora" && s.Enabled);
+        Assert.Contains(settings.MusicSources, s => s.ProcessName == "soloist" && s.Name == "Sonora Soloist" && s.Enabled);
+    }
+
+    [Fact]
     public void BuiltInLibrary_IsConsistent()
     {
         var settings = new AppSettings();

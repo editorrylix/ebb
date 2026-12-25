@@ -68,7 +68,7 @@ public static class GameSuggester
     {
         "explorer", "Earshot", "Ebb", "chrome", "msedge", "firefox", "brave", "opera", "opera_gx", "vivaldi", "arc", "zen",
         "vlc", "mpc-hc", "mpc-hc64", "mpv", "PotPlayerMini64", "wmplayer", "Microsoft.Media.Player", "Video.UI", "Netflix",
-        "Spotify", "AppleMusic", "iTunes", "TIDAL", "Deezer", "Code", "devenv", "rider64", "idea64", "WindowsTerminal",
+        "Spotify", "AppleMusic", "iTunes", "TIDAL", "Deezer", "sonora", "soloist", "Code", "devenv", "rider64", "idea64", "WindowsTerminal",
         "Teams", "ms-teams", "Discord", "Slack", "Zoom", "obs64", "POWERPNT", "WINWORD", "EXCEL", "Acrobat", "AcroRd32",
         "ApplicationFrameHost", "SearchHost", "SearchApp", "ShellExperienceHost", "StartMenuExperienceHost", "LockApp",
         "TextInputHost", "Photos", "Microsoft.Photos", "msedgewebview2", "steam", "steamwebhelper", "EpicGamesLauncher",

@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
+using Earshot.Core.Engine;
 using NAudio.CoreAudioApi;
 using NAudio.CoreAudioApi.Interfaces;
 
@@ -38,6 +39,8 @@ public sealed class MusicSessionController : IDisposable
     private readonly Dictionary<uint, string?> _processNames = new();
     private Dictionary<string, float> _pendingRestore;
     private volatile HashSet<string> _sources = new(StringComparer.OrdinalIgnoreCase);
+    private volatile HashSet<string> _autoMediaSources = new(StringComparer.OrdinalIgnoreCase);
+    private volatile HashSet<string> _blockedAutoProcesses = new(StringComparer.OrdinalIgnoreCase);
     private volatile bool _sourcesChanged = true;
     private volatile bool _stopping;
     private double _musicLevelDb = -120;
@@ -102,6 +105,16 @@ public sealed class MusicSessionController : IDisposable
     public void SetSources(IEnumerable<string> processNames)
     {
         _sources = new HashSet<string>(processNames.Where(n => !string.IsNullOrWhiteSpace(n)).Select(n => n.Trim()),
+            StringComparer.OrdinalIgnoreCase);
+        _sourcesChanged = true;
+        _wake.Set();
+    }
+
+    public void SetAutoMediaSources(IEnumerable<string> mediaProcessNames, IEnumerable<string> blockedProcessNames)
+    {
+        _autoMediaSources = new HashSet<string>(mediaProcessNames.Where(n => !string.IsNullOrWhiteSpace(n)).Select(n => n.Trim()),
+            StringComparer.OrdinalIgnoreCase);
+        _blockedAutoProcesses = new HashSet<string>(blockedProcessNames.Where(n => !string.IsNullOrWhiteSpace(n)).Select(n => n.Trim()),
             StringComparer.OrdinalIgnoreCase);
         _sourcesChanged = true;
         _wake.Set();
@@ -174,6 +187,14 @@ public sealed class MusicSessionController : IDisposable
     private void Refresh(MMDeviceEnumerator enumerator)
     {
         var sources = _sources;
+        var autoSources = _autoMediaSources;
+        var blockedAuto = _blockedAutoProcesses;
+        Dictionary<int, ProcessEntry>? processTree = null;
+        if (autoSources.Count > 0)
+        {
+            processTree = new Dictionary<int, ProcessEntry>();
+            foreach (var entry in ProcessScanner.Snapshot()) processTree[entry.ProcessId] = entry;
+        }
         var liveDevices = new HashSet<string>();
 
         foreach (var endpoint in enumerator.EnumerateAudioEndPoints(DataFlow.Render, DeviceState.Active))
@@ -213,7 +234,10 @@ public sealed class MusicSessionController : IDisposable
 
                     uint pid = session.GetProcessID;
                     string? name = GetProcessName(pid);
-                    if (name is null || !sources.Contains(name)) continue;
+                    if (name is null) continue;
+                    bool managed = sources.Contains(name)
+                        || (processTree is not null && MusicSourceDetector.MatchesSessionProcess((int)pid, name, processTree, autoSources, blockedAuto));
+                    if (!managed) continue;
 
                     float volume = session.SimpleAudioVolume.Volume;
                     if (_pendingRestore.Remove(name, out float restore))
@@ -236,7 +260,9 @@ public sealed class MusicSessionController : IDisposable
         foreach (var (key, tracked) in _sessions.ToArray())
         {
             bool deviceGone = !liveDevices.Contains(key[..key.IndexOf('|')]);
-            if (deviceGone || !tracked.Seen || !sources.Contains(tracked.ProcessName))
+            bool managed = sources.Contains(tracked.ProcessName)
+                || (processTree is not null && MusicSourceDetector.MatchesSessionProcess(tracked.ProcessId, tracked.ProcessName, processTree, autoSources, blockedAuto));
+            if (deviceGone || !tracked.Seen || !managed)
             {
                 if (!deviceGone) tracked.TryRestore();
                 _sessions.Remove(key);
