@@ -10,11 +10,18 @@ public static class MusicSourceDetector
         "chrome", "msedge", "firefox", "brave", "opera", "opera_gx", "vivaldi", "arc", "zen",
     };
 
+    // Video apps also show up in "now playing"; auto-ducking them would lower films and shows.
+    private static readonly HashSet<string> VideoProcesses = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "mpv", "mpc-hc", "mpc-hc64", "mpc-be64", "PotPlayerMini", "PotPlayerMini64", "wmplayer", "Video.UI",
+        "Netflix", "PrimeVideo", "Plex", "Plex HTPC", "stremio", "kodi", "obs64",
+    };
+
     public static bool IsAutoMediaSourceAllowed(string? processName, AppSettings settings, IReadOnlySet<string> shellProcesses)
     {
         if (string.IsNullOrWhiteSpace(processName)) return false;
         string name = processName.Trim();
-        if (shellProcesses.Contains(name) || BrowserProcesses.Contains(name)) return false;
+        if (shellProcesses.Contains(name) || BrowserProcesses.Contains(name) || VideoProcesses.Contains(name)) return false;
         if (settings.MusicSources.Any(s => string.Equals(s.ProcessName, name, StringComparison.OrdinalIgnoreCase))) return false;
         if (settings.IsCallApp(name)) return false;
         if (settings.Games.Any(g => g.Matches(name))) return false;
@@ -27,6 +34,7 @@ public static class MusicSourceDetector
         var blocked = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         blocked.UnionWith(shellProcesses);
         blocked.UnionWith(BrowserProcesses);
+        blocked.UnionWith(VideoProcesses);
         blocked.UnionWith(settings.MusicSources.Select(s => s.ProcessName));
         blocked.UnionWith(settings.CallApps);
         foreach (var game in settings.Games) blocked.UnionWith(game.Executables);

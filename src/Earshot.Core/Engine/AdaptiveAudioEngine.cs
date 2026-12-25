@@ -127,6 +127,7 @@ public sealed class AdaptiveAudioEngine : IDisposable
     private Listener? _call;
     private readonly Dictionary<string, string> _displayNames = new(StringComparer.OrdinalIgnoreCase);
     private volatile string? _playingMediaSource;
+    private volatile string? _autoMusicSource; // the playing app ducked as music without being in the list
 
     /// <summary>A capture of one app (the one in front, or a call app) and what it hears.</summary>
     private sealed class Listener
@@ -515,6 +516,7 @@ public sealed class AdaptiveAudioEngine : IDisposable
 
         bool qualifies = settings.FocusMode && name is not null && pid != Environment.ProcessId
                          && !ShellProcesses.Contains(name) && !settings.IsMusicSource(name) && !settings.IsCallApp(name)
+                         && !string.Equals(name, _autoMusicSource, StringComparison.OrdinalIgnoreCase)
                          && settings.RuleFor(name) != AppRule.Never;
         if (!qualifies)
         {
@@ -720,9 +722,9 @@ public sealed class AdaptiveAudioEngine : IDisposable
         AppSettings settings;
         lock (_stateLock) settings = _settings;
         string? candidate = _playingMediaSource;
-        IEnumerable<string> media = MusicSourceDetector.IsAutoMediaSourceAllowed(candidate, settings, ShellProcesses)
-            ? new[] { candidate! }
-            : Array.Empty<string>();
+        bool allowed = MusicSourceDetector.IsAutoMediaSourceAllowed(candidate, settings, ShellProcesses);
+        _autoMusicSource = allowed ? candidate : null; // Focus must never listen to the app it is ducking
+        IEnumerable<string> media = allowed ? new[] { candidate! } : Array.Empty<string>();
         _music.SetAutoMediaSources(media, MusicSourceDetector.BlockedAutoProcesses(settings, ShellProcesses));
     }
 

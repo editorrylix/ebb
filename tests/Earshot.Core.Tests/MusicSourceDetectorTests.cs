@@ -55,6 +55,8 @@ public sealed class MusicSourceDetectorTests
         Assert.False(MusicSourceDetector.IsAutoMediaSourceAllowed("Discord", settings, Shell));
         Assert.False(MusicSourceDetector.IsAutoMediaSourceAllowed("cs2", settings, Shell));
         Assert.False(MusicSourceDetector.IsAutoMediaSourceAllowed("explorer", settings, Shell));
+        Assert.False(MusicSourceDetector.IsAutoMediaSourceAllowed("mpv", settings, Shell));
+        Assert.False(MusicSourceDetector.IsAutoMediaSourceAllowed("Netflix", settings, Shell));
     }
 
     [Fact]
@@ -72,5 +74,6 @@ public sealed class MusicSourceDetectorTests
         Assert.Contains("cs2", blocked);
         Assert.Contains("chrome", blocked);
         Assert.Contains("explorer", blocked);
+        Assert.Contains("PotPlayerMini64", blocked);
     }
 }
